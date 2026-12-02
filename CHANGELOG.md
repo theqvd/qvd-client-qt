@@ -7,7 +7,7 @@ The format is based on Keep a Changelog (https://keepachangelog.com/en/1.0.0/) a
 ### Added
 - (placeholder) Add new items here.
 
-## [5.1.3] - YYYY-MM-DD (fecha al crear la etiqueta QVD-5.1.3)
+## [5.1.3] - 2026-12-01
 ### Added
 - Portable macOS client (#138): own X server inside the .app, nxproxy bundled, password in the Keychain, signing and notarization scripts.
 - Windows: nxproxy found in `<app>\bin`, VcXsrv closed with each session, `concrt140.dll` shipped with VcXsrv, firewall rules in the MSI.
