@@ -77,7 +77,7 @@ QString USBDevice::manufacturer() const {
         if (vendorId() == 0) {
             return "Unknown";
         } else {
-            return QString("[VID %1]").arg(vendorId());
+            return QString("[VID %1]").arg(vendorId(), 4, 16, QLatin1Char('0'));
         }
     }
 

@@ -12,6 +12,9 @@
 
 #include "helpers/pathtools.h"
 #include "qvdconnectionparameters.h"
+#ifdef Q_OS_MACOS
+#include "usbip/macos/qvdusbservice.h"
+#endif
 
 #ifdef Q_OS_UNIX
 #include <signal.h>
@@ -171,6 +174,9 @@ int main(int argc, char *argv[]) {
     }
 #endif
     QApplication a(argc, argv);
+#ifdef Q_OS_MACOS
+    macDisableAppNap();
+#endif
 
     // Install the translator before anything that builds user-facing
     // strings -- CommandLineParser::getInstance() below constructs its
@@ -219,6 +225,32 @@ int main(int argc, char *argv[]) {
         handleNxError(nxerr, button_action_map);
         return 0;
     }
+#ifdef Q_OS_MACOS
+    // Before checkMacXQuartz(): these never need an X server
+    if (retval == CommandLineParser::CommandLineRegisterUsbService) {
+        QString error;
+        const auto status = QvdUsbService::registerService(&error);
+        out_stream << "USB service: " << QvdUsbService::statusName(status) << Qt::endl;
+        if (status == QvdUsbService::Status::RequiresApproval) {
+            out_stream << "Allow QVD_Client in System Settings > General > Login Items" << Qt::endl;
+            return 2;
+        }
+        if (status != QvdUsbService::Status::Enabled) {
+            err_stream << "USB service could not be registered: " << error << Qt::endl;
+            return 1;
+        }
+        return 0;
+    }
+    if (retval == CommandLineParser::CommandLineUnregisterUsbService) {
+        QString error;
+        const bool ok = QvdUsbService::unregisterService(&error);
+        out_stream << "USB service: " << QvdUsbService::statusName(QvdUsbService::status()) << Qt::endl;
+        if (!ok) {
+            err_stream << "USB service could not be unregistered: " << error << Qt::endl;
+        }
+        return ok ? 0 : 1;
+    }
+#endif
 #ifdef Q_OS_MACX
     if (checkMacXQuartz())
         return 0;
@@ -266,6 +298,9 @@ int main(int argc, char *argv[]) {
         case CommandLineParser::CommandLineCreateAuthToken:
             qDebug() << "CreateAuthToken with parameters:" << *params;
             return runCreateAuthToken(params);
+        case CommandLineParser::CommandLineRegisterUsbService:
+        case CommandLineParser::CommandLineUnregisterUsbService:
+            break;  // handled above (macOS only)
     }
     if (forced_offscreen) {
         // Fell through to the interactive GUI (no CLI operation matched)

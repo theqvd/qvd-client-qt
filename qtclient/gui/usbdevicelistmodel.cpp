@@ -3,6 +3,56 @@
 
 #include <QDebug>
 #include <QModelIndex>
+
+namespace {
+
+// macOS (#141): the qvd-usbipd service refuses these devices; short text for the Status column
+QString denyStatus(const USBDevice &dev) {
+    switch (dev.denyReason()) {
+        case USBDevice::DenyReason::KeyboardOrMouse:
+            return USBDeviceListModel::tr("Keyboard or mouse: not allowed");
+        case USBDevice::DenyReason::NetworkAdapter:
+            return USBDeviceListModel::tr("Network adapter: not allowed");
+        case USBDevice::DenyReason::Internal:
+            return USBDeviceListModel::tr("Built-in device: not allowed");
+        case USBDevice::DenyReason::MountedVolumes:
+            return USBDeviceListModel::tr("Disk in use: eject it first");
+        case USBDevice::DenyReason::Other:
+        case USBDevice::DenyReason::None:
+            break;
+    }
+    return USBDeviceListModel::tr("Not allowed");
+}
+
+// ... and the explanation, as tooltip of the whole row
+QString denyTooltip(const USBDevice &dev) {
+    const QString admin = USBDeviceListModel::tr(
+        "An administrator can allow this device by adding %1 to AllowVidPid in "
+        "/Library/Preferences/com.theqvd.client.usbipd.plist.")
+                              .arg(QString::asprintf("%04x:%04x", dev.vendorId(), dev.productId()));
+    switch (dev.denyReason()) {
+        case USBDevice::DenyReason::KeyboardOrMouse:
+            return USBDeviceListModel::tr("Keyboards and mice cannot be shared: the remote desktop would receive "
+                                          "everything typed or clicked with them.") +
+                   "\n" + admin;
+        case USBDevice::DenyReason::NetworkAdapter:
+            return USBDeviceListModel::tr("Network adapters cannot be shared: the remote desktop would get direct "
+                                          "access to the network this adapter is connected to.") +
+                   "\n" + admin;
+        case USBDevice::DenyReason::Internal:
+            return USBDeviceListModel::tr("Built-in or non-removable devices of this Mac cannot be shared.") + "\n" +
+                   admin;
+        case USBDevice::DenyReason::MountedVolumes:
+            return USBDeviceListModel::tr("This disk has volumes mounted on this Mac. Eject them in the Finder "
+                                          "first: sharing a disk in use can corrupt its data.");
+        case USBDevice::DenyReason::Other:
+        case USBDevice::DenyReason::None:
+            break;
+    }
+    return USBDeviceListModel::tr("The QVD USB service does not allow sharing this device.");
+}
+
+}  // namespace
 void USBDeviceListModel::setSelectedDevices(const QList<USBDevice> &devices) {
     // Prevent accidental wipe: if an empty list is passed, keep current selection.
     // We only allow clearing if there was never a desired selection (first call) or caller explicitly
@@ -73,6 +123,9 @@ QVariant USBDeviceListModel::data(const QModelIndex &index, int role) const {
 
     if (role == Qt::CheckStateRole && index.column() == 0) {
         bool checked = false;
+        if (index.row() < m_devices.size() && m_devices[index.row()].denied()) {
+            return Qt::Unchecked;  // the USB service refuses it: never shown as selected
+        }
         if (index.row() < m_selected.size()) {
             checked = m_selected[index.row()];
         }
@@ -91,18 +144,30 @@ QVariant USBDeviceListModel::data(const QModelIndex &index, int role) const {
         return checked ? Qt::Checked : Qt::Unchecked;
     }
 
-    if (role == Qt::DisplayRole) {
-        if (index.column() == 0) {
-            return m_devices[index.row()].manufacturer();
-        } else if (index.column() == 1) {
-            return m_devices[index.row()].product();
-        } else if (index.column() == 2) {
-            return m_devices[index.row()].serial();
-        } else if (index.column() == 3) {
-            return m_devices[index.row()].hardwareId();
-        } else if (index.column() == 4) {
-            quint32 problem = m_devices[index.row()].problemCode();
-            return problem == 0 ? QString("OK") : QString("Problem code: %1").arg(problem);
+    if (role == Qt::DisplayRole || role == Qt::ToolTipRole) {
+        if (index.row() < 0 || index.row() >= m_devices.size()) {
+            return QVariant();
+        }
+        const USBDevice &dev = m_devices[index.row()];
+        if (role == Qt::ToolTipRole && dev.denied()) {
+            return denyTooltip(dev);
+        }
+        switch (index.column()) {
+            case 0:
+                return dev.manufacturer();
+            case 1:
+                return dev.product();
+            case 2:
+                return dev.serial();
+            case 3:
+                return dev.hardwareId();
+            case 4:
+                if (dev.denied()) {
+                    return denyStatus(dev);
+                }
+                return dev.problemCode() == 0 ? tr("OK") : tr("Problem code: %1").arg(dev.problemCode());
+            default:
+                break;
         }
     }
 
@@ -117,15 +182,15 @@ QVariant USBDeviceListModel::headerData(int section, Qt::Orientation orientation
     if (orientation == Qt::Horizontal) {
         switch (section) {
             case 0:
-                return QVariant("Manufacturer");
+                return tr("Manufacturer");
             case 1:
-                return QVariant("Product");
+                return tr("Product");
             case 2:
-                return QVariant("Serial");
+                return tr("Serial");
             case 3:
-                return QVariant("Hardware ID");
+                return tr("Hardware ID");
             case 4:
-                return QVariant("Status");
+                return tr("Status");
             default:
                 return QVariant();
         }
@@ -141,6 +206,9 @@ bool USBDeviceListModel::setData(const QModelIndex &index, const QVariant &value
     if (role == Qt::CheckStateRole && index.column() == 0) {
         if (index.row() >= 0 && index.row() < m_selected.size()) {
             bool newState = (value == Qt::Checked);
+            if (newState && index.row() < m_devices.size() && m_devices[index.row()].denied()) {
+                return false;  // the USB service would refuse it anyway
+            }
             m_selected[index.row()] = newState;
             const USBDevice &dev = m_devices[index.row()];
             // Keep desired selection in sync
@@ -175,6 +243,10 @@ Qt::ItemFlags USBDeviceListModel::flags(const QModelIndex &index [[maybe_unused]
     if (!index.isValid()) return Qt::NoItemFlags;
     Qt::ItemFlags base = Qt::ItemIsSelectable | Qt::ItemIsEnabled;
     if (index.column() == 0) base |= Qt::ItemIsUserCheckable;
+    // Denied by the USB service policy (macOS): row and checkbox disabled; the tooltip says why
+    if (index.row() >= 0 && index.row() < m_devices.size() && m_devices[index.row()].denied()) {
+        base &= ~(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+    }
     return base;
 }
 
@@ -183,6 +255,7 @@ QList<USBDevice> USBDeviceListModel::getSelectedDevices() {
     QList<USBDevice> ret;
     for (const auto &want : m_desiredSelection) {
         for (const auto &dev : m_devices) {
+            if (dev.denied()) continue;  // the USB service would refuse it
             if (dev.vendorId() == want.vendorId() && dev.productId() == want.productId()) {
                 if (want.serial().isEmpty() || dev.serial().isEmpty() || dev.serial() == want.serial()) {
                     ret.append(dev);

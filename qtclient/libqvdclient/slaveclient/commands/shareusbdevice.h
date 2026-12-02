@@ -5,6 +5,13 @@
 #include <QProcess>
 #include <QTcpSocket>
 
+#ifdef Q_OS_MACOS
+#include <QLocalSocket>
+#include <memory>
+
+class QvdUsbipdClient;
+#endif
+
 #include "qvdslavecommand.h"
 #include "socketforwarder.h"
 #include "usbip/usbdevice.h"
@@ -22,8 +29,10 @@ class ShareUSBDevice : public QVDSlaveCommand {
     } Error;
 
     ShareUSBDevice(const USBDevice &dev);
-    // Construct directly from a raw sysfs bus ID (e.g. "3-6.1.3.1")
-    explicit ShareUSBDevice(const QString &busid);
+    // Construct directly from a raw sysfs bus ID (e.g. "3-6.1.3.1"). expectedVidPid ("vvvv:pppp"): only share the
+    // device at that bus ID if it is this one (macOS: the qvd-usbipd service checks it; reconnection, #141).
+    explicit ShareUSBDevice(const QString &busid, const QString &expectedVidPid = QString());
+    ~ShareUSBDevice() override;
 
     virtual void run();
     virtual void stop() override;  // Cleanup: release, unbind and rebind original driver
@@ -51,6 +60,9 @@ class ShareUSBDevice : public QVDSlaveCommand {
     bool sendDeviceInfo(int sock_fd);
 
     QString m_busid = "";
+    // Device expected at m_busid (0/0: any). macOS only: the qvd-usbipd service refuses another one.
+    quint16 m_expected_vid = 0;
+    quint16 m_expected_pid = 0;
     QString m_usbip_command = "/usr/bin/usbip";
     Error m_error;
 
@@ -64,9 +76,23 @@ class ShareUSBDevice : public QVDSlaveCommand {
     // the rest of the class is still there to deal with any last-time events.
     QProcess m_usbip_process;
 
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    SocketForwarder *m_forwarder = nullptr;
+    // OP_REQ_IMPORT handshake on the local USB/IP server, device info line to
+    // the VMA and raw forwarding between both (#125). Emits the result.
+    void startUsbipForwarding(QIODevice &usbip);
+#endif
+
+#ifdef Q_OS_MACOS
+    // #141: connection to the qvd-usbipd service (XPC). Keeping it open keeps
+    // the export alive; closing it makes the service release the device.
+    std::unique_ptr<QvdUsbipdClient> m_usbipd;
+    int m_usbip_fd = -1;          // descriptor from the service until m_usbip_local takes it
+    QLocalSocket m_usbip_local;   // usbip session (one end of a socketpair) served by qvd-usbipd
+#endif
+
 #ifdef Q_OS_WIN
     QTcpSocket m_usbip_socket;
-    SocketForwarder *m_forwarder;
 
    private slots:
     void socketConnected();

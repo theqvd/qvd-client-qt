@@ -82,6 +82,11 @@ class MainWindow : public QMainWindow {
     void printTraffic();
     void on_enableTwoFactorAuthCheck_toggled(bool checked);
     void usbDeviceListUpdated(bool success);
+#ifdef Q_OS_MACOS
+    // #141: USB service (qvd-usbipd) registration with SMAppService
+    void macUsbServiceActivate();
+    void macUsbServiceUpdateUi(const QString &error = QString());
+#endif
 
    private:
     Ui::MainWindow *ui;
@@ -110,6 +115,15 @@ class MainWindow : public QMainWindow {
     ConnectionStatistics m_stats_window;
     CommandLineParser::MiscParameters m_misc_params;
     QList<CredentialProvider *> m_credential_providers;
+#ifdef Q_OS_MACOS
+    void setupMacUsbService();
+    QWidget *m_usb_service_box = nullptr;
+    class QLabel *m_usb_service_label = nullptr;
+    class QPushButton *m_usb_service_button = nullptr;
+    bool m_usb_service_retried = false;
+    bool m_usb_service_was_enabled = false;
+    bool m_usb_service_unresponsive = false;  // "enabled", but the last device list got no answer from it
+#endif
 };
 
 #endif  // MAINWINDOW_H

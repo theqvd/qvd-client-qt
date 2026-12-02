@@ -76,6 +76,52 @@ set(QVDCLIENT_SOURCES
     ${CMAKE_CURRENT_BINARY_DIR}/version.rc
 )
 
+# macOS (#141): cliente XPC del servicio USB qvd-usbipd y su registro con SMAppService. El servicio solo va en la app
+# con QVD_ENABLE_USB_MACOS=1 (installer/macos-portable); sin el, el cliente no ofrece USB (lo mira en tiempo de
+# ejecucion). Requisito de firma del servicio: equipo de Qindel + com.theqvd.client.usb.
+# QVD_USBIPD_DEV_SERVICE_ID: SOLO DESARROLLO (firma ad-hoc), el servicio se comprueba solo por su identificador.
+if (APPLE)
+    enable_language(OBJCXX)
+    set(QVD_USBIPD_TEAM_ID "MA65P2J3XT" CACHE STRING "Equipo de firma de Qindel (Developer ID)")
+    set(QVD_USBIPD_DEV_SERVICE_ID "" CACHE STRING "SOLO DESARROLLO: identificador de firma del servicio USB, sin equipo")
+    # Release: el servicio tiene que estar firmado con Developer ID del equipo. ON: SOLO PRUEBAS con un certificado
+    # "Apple Development" del equipo (equipo + identificador; vale el de cualquier miembro). No distribuir.
+    option(QVD_USBIPD_ALLOW_APPLE_DEVELOPMENT "SOLO PRUEBAS: aceptar firmas Apple Development del equipo, no solo Developer ID" OFF)
+    foreach (v QVD_USBIPD_TEAM_ID QVD_USBIPD_DEV_SERVICE_ID)
+        if (NOT "${${v}}" MATCHES "^[A-Za-z0-9.-]*$")
+            message(FATAL_ERROR "${v} no es un identificador valido: '${${v}}'")
+        endif ()
+    endforeach ()
+    if (QVD_USBIPD_DEV_SERVICE_ID)
+        set(QVD_USBIPD_CLIENT_DEV_BUILD 1)
+        set(QVD_USBIPD_SERVICE_REQUIREMENT "identifier \"${QVD_USBIPD_DEV_SERVICE_ID}\"")
+        message(WARNING "libqvdclient: BUILD DE DESARROLLO, el servicio USB se comprueba solo por su identificador "
+                "'${QVD_USBIPD_DEV_SERVICE_ID}'. No distribuir.")
+    else ()
+        set(QVD_USBIPD_CLIENT_DEV_BUILD 0)
+        # Developer ID: intermedio Developer ID (1.2.840.113635.100.6.2.6) y hoja Developer ID Application
+        # (1.2.840.113635.100.6.1.13)
+        set(devid "certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and ")
+        if (QVD_USBIPD_ALLOW_APPLE_DEVELOPMENT)
+            set(devid "")
+            message(WARNING "libqvdclient: QVD_USBIPD_ALLOW_APPLE_DEVELOPMENT=ON, se acepta un servicio USB firmado "
+                    "con Apple Development de cualquier miembro del equipo ${QVD_USBIPD_TEAM_ID}. Solo para pruebas.")
+        endif ()
+        set(QVD_USBIPD_SERVICE_REQUIREMENT
+            "anchor apple generic and ${devid}certificate leaf[subject.OU] = \"${QVD_USBIPD_TEAM_ID}\" and identifier \"com.theqvd.client.usb\"")
+    endif ()
+    if (QVD_USBIPD_ALLOW_APPLE_DEVELOPMENT)
+        set(QVD_USBIPD_CLIENT_APPLE_DEVELOPMENT 1)
+    else ()
+        set(QVD_USBIPD_CLIENT_APPLE_DEVELOPMENT 0)
+    endif ()
+    message(STATUS "libqvdclient: requisito del servicio USB: ${QVD_USBIPD_SERVICE_REQUIREMENT}")
+    string(REPLACE "\\" "\\\\" QVD_USBIPD_SERVICE_REQUIREMENT_ESC "${QVD_USBIPD_SERVICE_REQUIREMENT}")
+    string(REPLACE "\"" "\\\"" QVD_USBIPD_SERVICE_REQUIREMENT_ESC "${QVD_USBIPD_SERVICE_REQUIREMENT_ESC}")
+    configure_file(usbip/macos/qvdusbipd_client_config.h.in "${CMAKE_CURRENT_BINARY_DIR}/qvdusbipd_client_config.h" @ONLY)
+    list(APPEND QVDCLIENT_SOURCES usbip/macos/qvdusbipdclient.cpp usbip/macos/qvdusbservice.mm)
+endif()
+
 add_library(qvdclient SHARED ${QVDCLIENT_SOURCES})
 
 set_property(TARGET qvdclient  PROPERTY CXX_STANDARD 17)
@@ -109,7 +155,8 @@ endif()
 
 if (APPLE)
     # Keyboard layout detection uses Text Input Sources (Carbon); no libX11 is linked on macOS.
-    set(EXTRA_LIBS "-framework Carbon" "-framework CoreFoundation" "-framework CoreAudio")
+    set(EXTRA_LIBS "-framework Carbon" "-framework CoreFoundation" "-framework CoreAudio" "-framework IOKit"
+        "-framework Foundation" "-framework ServiceManagement" "-framework Security")
 endif()
 
 # We export this information so that other projects can use it
@@ -123,6 +170,9 @@ if (UNIX AND NOT APPLE)
     target_link_libraries(qvdclient PRIVATE ${UDEV_LIBRARY})
 endif()
 target_compile_definitions(qvdclient  PRIVATE LIBQVDCLIENT_LIBRARY)
+if (APPLE)
+    target_include_directories(qvdclient PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../privileged/macos-usbipd")
+endif()
 
 if (BUILD_STATIC_QVDCLIENT)
     add_library(qvdclient_static STATIC ${QVDCLIENT_SOURCES})

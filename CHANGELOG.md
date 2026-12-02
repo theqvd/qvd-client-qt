@@ -7,6 +7,23 @@ The format is based on Keep a Changelog (https://keepachangelog.com/en/1.0.0/) a
 ### Added
 - (placeholder) Add new items here.
 
+## [5.2.0] - 2026-12-02
+### Added
+- macOS USB redirection (#141): `qvd-usbipd` system service inside the app (LaunchDaemon registered with `SMAppService`, approved once by the user in System Settings > General > Login Items, or by MDM), based on usbipdcpp and libusb. It exports only the device the client asks for and hands the client, over XPC, a descriptor already attached to a USB/IP session of that device: no listening port. Both ends check each other's code signature. USB tab, device list and hotplug on macOS 13.3 or later; `--register-usb-service` / `--unregister-usb-service` (the Homebrew cask unregisters before removing the app). Built only with `QVD_ENABLE_USB_MACOS=1` (`installer/macos-portable`).
+- libusb, fmt, spdlog and asio in `deps.lock` / `build-deps.sh` (only used by the USB service).
+- macOS: compressed audio (Opus) and microphone. The bundled PulseAudio 17 carries the QVD Opus patch (`patches/pulseaudio-17.0-qvd-opus.diff`).
+
+### Changed
+- The macOS USB service is named `com.theqvd.client.usb`. The user approves it once; it is not repaired automatically any more (that removed the approval).
+- NX performance: `TCP_NODELAY` on the sockets to the server and to nxproxy, App Nap disabled during a session on macOS, connection type WAN by default (was ADSL).
+- Return in the user, password or second factor field connects.
+
+### Fixed
+- macOS: the client no longer hangs when the session ends with shared folders (SIGCHLD handler chained) and no longer crashes on quit.
+- The client's own PulseAudio is stopped when the client exits, also with `--connect-to-vm`, on macOS and Linux.
+- Linux: compressed audio did not play (also in 5.1.3): the local PulseAudio now starts before nxproxy.
+- Audio inside the VM also needs the matching VMA fix on the server side: PulseAudio run as the session user and no microphone echo.
+
 ## [5.1.3] - 2026-12-01
 ### Added
 - Portable macOS client (#138): own X server inside the .app, nxproxy bundled, password in the Keychain, signing and notarization scripts.

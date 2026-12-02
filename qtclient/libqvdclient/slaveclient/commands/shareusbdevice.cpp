@@ -21,8 +21,16 @@
 
 #ifdef Q_OS_WIN
 #include "usbip/usbip.h"
-#include <QtEndian>
 #define strdup _strdup
+#endif
+
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+#include <QtEndian>
+#endif
+
+#ifdef Q_OS_MACOS
+#include "usbip/macos/qvdusbipdclient.h"
+#include "usbip/macos/qvdusbservice.h"
 #endif
 
 #include <array>
@@ -242,11 +250,27 @@ static bool matchBusidHasEntry(const QString &busid) {
 
 ShareUSBDevice::ShareUSBDevice(const USBDevice &device) : QVDSlaveCommand(nullptr) {
     m_busid = device.fullDevPath();
+    m_expected_vid = quint16(device.vendorId());
+    m_expected_pid = quint16(device.productId());
 }
 
-ShareUSBDevice::ShareUSBDevice(const QString &busid) : QVDSlaveCommand(nullptr) {
+ShareUSBDevice::ShareUSBDevice(const QString &busid, const QString &expectedVidPid) : QVDSlaveCommand(nullptr) {
     m_busid = busid;
+    const auto parts = expectedVidPid.split(QLatin1Char(':'));
+    bool ok_vid = false;
+    bool ok_pid = false;
+    if (parts.size() == 2) {
+        m_expected_vid = quint16(parts[0].toUInt(&ok_vid, 16));
+        m_expected_pid = quint16(parts[1].toUInt(&ok_pid, 16));
+    }
+    if (!expectedVidPid.isEmpty() && !(ok_vid && ok_pid)) {
+        qWarning() << "[QVD USBIP] Ignoring malformed expected vid:pid" << expectedVidPid << "for" << busid;
+        m_expected_vid = m_expected_pid = 0;
+    }
 }
+
+// Out of line: on macOS m_usbipd needs the complete QvdUsbipdClient type
+ShareUSBDevice::~ShareUSBDevice() = default;
 
 void ShareUSBDevice::captureOriginalDriver() {
     QString driverLink = QString("%1/%2/driver").arg(SYSFS_USB_DEVICES, m_busid);
@@ -271,6 +295,33 @@ void ShareUSBDevice::run() {
         qCritical() << "Failed to bind device" << m_busid << ", not sharing.";
         emit commandFailed();
     }
+#elif defined(Q_OS_MACOS)
+    // #141: ask the qvd-usbipd service (root, registered with SMAppService)
+    // for this one device. It answers with one end of a socketpair already
+    // attached to a USB/IP server that only serves this device; nothing
+    // listens on any port. The device is taken from macOS lazily, when our
+    // OP_REQ_IMPORT arrives (startUsbipForwarding()).
+    const auto status = QvdUsbService::status();
+    if (status != QvdUsbService::Status::Enabled) {
+        qCritical() << "[QVD USBIP] USB service not available (" << QvdUsbService::statusName(status)
+                    << "), not sharing" << m_busid;
+        setError(ShareUSBDevice::BindFailed);
+        emit commandFailed();
+        return;
+    }
+    m_usbipd = std::make_unique<QvdUsbipdClient>();
+    QString error;
+    m_usbip_fd = m_usbipd->exportDevice(m_busid, m_expected_vid, m_expected_pid, &error);
+    if (m_usbip_fd < 0) {
+        qCritical() << "[QVD USBIP] USB service refused to export" << m_busid << ":" << error;
+        m_usbipd.reset();
+        setError(ShareUSBDevice::BindFailed);
+        emit commandFailed();
+        return;
+    }
+    m_exported = true;
+    qInfo() << "[QVD USBIP] Phase 1: USB service exported" << m_busid << "(descriptor" << m_usbip_fd << ")";
+    processFinished(0, QProcess::NormalExit);
 #else
     if (!load_kernel_modules()) {
         setError(ShareUSBDevice::BinaryNotFound);
@@ -424,11 +475,17 @@ void ShareUSBDevice::http_finished() {
     qDebug() << "Connecting to Windows USBIP service on port" << usbip.getPort();
     m_usbip_socket.connectToHost("localhost", usbip.getPort());
 #elif defined(Q_OS_MACOS)
-    // Not supported on macOS
-    qWarning() << "USBIP export is not supported on macOS.";
-    setError(ShareUSBDevice::BindFailed);
-    emit commandFailed();
-    return;
+    // QLocalSocket takes AF_UNIX stream descriptors as they are (QTcpSocket
+    // would not), and is a QIODevice like the VMA socket, which is what the
+    // shared handshake and SocketForwarder need.
+    if (!m_usbip_local.setSocketDescriptor(m_usbip_fd)) {
+        qCritical() << "[QVD USBIP] Could not use the USB service descriptor:" << m_usbip_local.errorString();
+        setError(ShareUSBDevice::BindFailed);
+        emit commandFailed();
+        return;
+    }
+    m_usbip_fd = -1;  // owned by m_usbip_local now
+    startUsbipForwarding(m_usbip_local);
 #else
     // --- Linux/Unix: Export device to socket using sysfs ---
     int sock_fd = static_cast<int>(m_socket->socketDescriptor());
@@ -515,7 +572,30 @@ static bool rebindToOriginalDriver(const QString &busid, const QString &driver) 
 #endif
 
 void ShareUSBDevice::stop() {
-#ifdef Q_OS_WIN
+#if defined(Q_OS_MACOS)
+    if (m_stopped) return;  // idempotent
+    m_stopped = true;
+    qInfo() << "[QVD USBIP] stop(): releasing" << m_busid;
+    // The forwarder holds a reference to m_usbip_local, a member destroyed
+    // before QObject deletes its children
+    delete m_forwarder;
+    m_forwarder = nullptr;
+    m_usbip_local.abort();
+    if (m_usbip_fd >= 0) {
+        ::close(m_usbip_fd);
+        m_usbip_fd = -1;
+    }
+    if (m_usbipd) {
+        QString error;
+        if (m_exported && !m_usbipd->release(m_busid, &error)) {
+            // Usual when the usbip session already ended (the service then
+            // released it by itself)
+            qInfo() << "[QVD USBIP] stop(): release of" << m_busid << ":" << error;
+        }
+        m_usbipd.reset();  // closing the XPC connection releases whatever is left
+    }
+    return;
+#elif defined(Q_OS_WIN)
     if (m_stopped) return;  // idempotent
     m_stopped = true;
     qInfo() << "[QVD USBIP] stop(): Unbinding device" << m_busid;
@@ -576,7 +656,7 @@ void ShareUSBDevice::stop() {
 #endif
 }
 
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
 
 // #125: real USB/IP wire-protocol handshake against usbipd-win, needed
 // *before* raw-forwarding the socket. usbipd-win's local port is a genuine
@@ -595,7 +675,9 @@ void ShareUSBDevice::stop() {
 // (SYSFS_PATH_MAX=256, SYSFS_BUS_ID_SIZE=32, all multi-byte fields network
 // byte order): path[256] busid[32] busnum(4) devnum(4) speed(4) ... = 312
 // bytes total after the 8-byte OP_REP_IMPORT header.
-static bool performUsbIpImportHandshake(QTcpSocket &sock, const QString &busid, quint32 *out_devid, quint32 *out_speed) {
+// macOS (#141): the same handshake against the qvd-usbipd session received
+// over XPC instead of usbipd-win's TCP port.
+static bool performUsbIpImportHandshake(QIODevice &sock, const QString &busid, quint32 *out_devid, quint32 *out_speed) {
     constexpr int kOpImportReqSize = 40;    // 2+2+4 header + 32 busid
     constexpr int kOpImportRepHdrSize = 8;  // version+code+status
     constexpr int kUsbipUsbDeviceSize = 312;
@@ -616,8 +698,10 @@ static bool performUsbIpImportHandshake(QTcpSocket &sock, const QString &busid, 
     }
 
     QByteArray hdr;
+    // The reply usually arrives in one piece: read what is already buffered
+    // before waiting, or waitForReadyRead() blocks on data that never comes.
     while (hdr.size() < kOpImportRepHdrSize) {
-        if (!sock.waitForReadyRead(5000)) {
+        if (sock.bytesAvailable() == 0 && !sock.waitForReadyRead(5000)) {
             qWarning() << "[QVD USBIP] OP_REP_IMPORT: timed out waiting for header";
             return false;
         }
@@ -627,13 +711,13 @@ static bool performUsbIpImportHandshake(QTcpSocket &sock, const QString &busid, 
     memcpy(&repStatus, hdr.constData() + 4, 4);
     repStatus = qFromBigEndian<quint32>(repStatus);
     if (repStatus != 0) {
-        qWarning() << "[QVD USBIP] OP_REP_IMPORT: usbipd-win rejected busid" << busid << "status" << repStatus;
+        qWarning() << "[QVD USBIP] OP_REP_IMPORT: the USB/IP server rejected busid" << busid << "status" << repStatus;
         return false;
     }
 
     QByteArray body;
     while (body.size() < kUsbipUsbDeviceSize) {
-        if (!sock.waitForReadyRead(5000)) {
+        if (sock.bytesAvailable() == 0 && !sock.waitForReadyRead(5000)) {
             qWarning() << "[QVD USBIP] OP_REP_IMPORT: timed out waiting for device descriptor";
             return false;
         }
@@ -656,11 +740,9 @@ static bool performUsbIpImportHandshake(QTcpSocket &sock, const QString &busid, 
     return true;
 }
 
-void ShareUSBDevice::socketConnected() {
-    qDebug() << "Connected to USBIP socket; performing OP_REQ_IMPORT handshake with usbipd-win";
-
+void ShareUSBDevice::startUsbipForwarding(QIODevice &usbip) {
     quint32 devid = 0, speed = 0;
-    if (!performUsbIpImportHandshake(m_usbip_socket, m_busid, &devid, &speed)) {
+    if (!performUsbIpImportHandshake(usbip, m_busid, &devid, &speed)) {
         qCritical() << "[QVD USBIP] Import handshake failed for" << m_busid << "; not sharing.";
         emit commandFailed();
         return;
@@ -677,8 +759,17 @@ void ShareUSBDevice::socketConnected() {
     qInfo() << "[QVD USBIP] Device info line sent (devid=" << devid << ", speed=" << speed << ")";
 
     qDebug() << "Starting forwarder";
-    m_forwarder = new SocketForwarder(this, m_usbip_socket, *m_socket);
+    m_forwarder = new SocketForwarder(this, usbip, *m_socket);
     emit commandSuccessful();
+}
+
+#endif
+
+#ifdef Q_OS_WIN
+
+void ShareUSBDevice::socketConnected() {
+    qDebug() << "Connected to USBIP socket; performing OP_REQ_IMPORT handshake with usbipd-win";
+    startUsbipForwarding(m_usbip_socket);
 }
 
 void ShareUSBDevice::socketError(QAbstractSocket::SocketError err) {

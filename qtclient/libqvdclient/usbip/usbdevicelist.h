@@ -45,6 +45,12 @@ public:
      */
     void refresh();
 
+    /**
+     * @brief Like refresh(), but the list is complete when it returns (on macOS refresh() asks the USB service in a
+     * worker thread). For code that reads getDevices() right away, such as resolving vid:pid specs at session start.
+     */
+    void refreshBlocking();
+
 
 
     /**
@@ -52,6 +58,11 @@ public:
      * @return Current list of devices
      */
     QList<USBDevice> getDevices();
+
+    /**
+     * @brief Why the last refresh failed, if the platform says (macOS); empty otherwise
+     */
+    QString errorString() const { return m_error; }
 
 
 signals:
@@ -65,6 +76,13 @@ private:
 
     QDir m_device_path{ "/sys/bus/usb/devices"};
     QList<USBDevice> m_devices;
+    QString m_error;
+
+#ifdef Q_OS_MACOS
+    bool m_mac_listing = false;     // a worker thread is asking the USB service
+    bool m_mac_list_again = false;  // refresh() was called meanwhile
+    void macListFinished(bool ok, const QList<USBDevice> &devices, const QString &error);
+#endif
 
 #ifdef WIN32
     QProcess m_usbip_process;

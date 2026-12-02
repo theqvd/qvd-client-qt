@@ -59,12 +59,29 @@ static void reapSftpServerChildren()
     }
 }
 
-static void sigchldHandler(int)
+// Previous SIGCHLD disposition. On macOS Qt's QProcess learns that its
+// children (nxproxy, the X server...) exited through its own SIGCHLD handler
+// (forkfd); replacing it without chaining means QProcess never sees nxproxy
+// finish and the client hangs after the session ends.
+static struct sigaction g_previous_sigchld;
+
+static void sigchldHandler(int sig, siginfo_t *info, void *context)
 {
     // Async-signal-safe only: no qInfo(), no STL, no malloc.
+    const int saved_errno = errno;
     char c = 0;
     ssize_t ignored = write(g_sigchld_pipe[1], &c, 1);
     (void)ignored;
+    errno = saved_errno;
+
+    if (g_previous_sigchld.sa_flags & SA_SIGINFO) {
+        if (g_previous_sigchld.sa_sigaction != nullptr) {
+            g_previous_sigchld.sa_sigaction(sig, info, context);
+        }
+    } else if (g_previous_sigchld.sa_handler != SIG_DFL && g_previous_sigchld.sa_handler != SIG_IGN &&
+               g_previous_sigchld.sa_handler != nullptr) {
+        g_previous_sigchld.sa_handler(sig);
+    }
 }
 
 static void installSftpServerSigchldHandler()
@@ -97,10 +114,10 @@ static void installSftpServerSigchldHandler()
     });
 
     struct sigaction sa;
-    sa.sa_handler = sigchldHandler;
+    sa.sa_sigaction = sigchldHandler;
     sigemptyset(&sa.sa_mask);
-    sa.sa_flags = SA_RESTART | SA_NOCLDSTOP;
-    sigaction(SIGCHLD, &sa, nullptr);
+    sa.sa_flags = SA_RESTART | SA_NOCLDSTOP | SA_SIGINFO;
+    sigaction(SIGCHLD, &sa, &g_previous_sigchld);
 }
 #endif
 

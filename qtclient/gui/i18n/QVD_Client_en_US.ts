@@ -30,6 +30,14 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Re-share reconnected USB devices automatically</source>
+        <translation>Re-share reconnected USB devices automatically</translation>
+    </message>
+    <message>
+        <source>If a shared USB device is unplugged during the session, share it again automatically when it is plugged back in</source>
+        <translation>If a shared USB device is unplugged during the session, share it again automatically when it is plugged back in</translation>
+    </message>
+    <message>
         <location filename="../mainwindow.ui" line="+14"/>
         <location filename="../mainwindow.cpp" line="+171"/>
         <location line="+123"/>
@@ -283,6 +291,38 @@ Please configure a server to connect to.</translation>
         <source>Opening the session...</source>
         <translation>Opening the session…</translation>
     </message>
+    <message>
+        <source>Enabling the QVD USB service...</source>
+        <translation>Enabling the QVD USB service...</translation>
+    </message>
+    <message>
+        <source>QVD USB service ready.</source>
+        <translation>QVD USB service ready.</translation>
+    </message>
+    <message>
+        <source>The QVD USB service does not respond. Restart the Mac; if it still does not respond, check that &quot;%1&quot; is allowed in System Settings &gt; General &gt; Login Items.</source>
+        <translation>The QVD USB service does not respond. Restart the Mac; if it still does not respond, check that &quot;%1&quot; is allowed in System Settings &gt; General &gt; Login Items.</translation>
+    </message>
+    <message>
+        <source>macOS needs your permission to run the QVD USB service: allow &quot;%1&quot; in System Settings &gt; General &gt; Login Items.</source>
+        <translation>macOS needs your permission to run the QVD USB service: allow &quot;%1&quot; in System Settings &gt; General &gt; Login Items.</translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation>Open System Settings</translation>
+    </message>
+    <message>
+        <source>The QVD USB service could not be enabled: %1</source>
+        <translation>The QVD USB service could not be enabled: %1</translation>
+    </message>
+    <message>
+        <source>USB redirection needs the QVD USB service, which is enabled together with USB redirection.</source>
+        <translation>USB redirection needs the QVD USB service, which is enabled together with USB redirection.</translation>
+    </message>
+    <message>
+        <source>Enable service</source>
+        <translation>Enable service</translation>
+    </message>
 </context>
 <context>
     <name>SSLErrorDialog</name>
@@ -400,6 +440,92 @@ Please configure a server to connect to.</translation>
     <message>
         <source>(no message has been set)</source>
         <translation>(no message has been set)</translation>
+    </message>
+</context>
+<context>
+    <name>USBDeviceListModel</name>
+    <message>
+        <source>Keyboard or mouse: not allowed</source>
+        <translation>Keyboard or mouse: not allowed</translation>
+    </message>
+    <message>
+        <source>Network adapter: not allowed</source>
+        <translation>Network adapter: not allowed</translation>
+    </message>
+    <message>
+        <source>Built-in device: not allowed</source>
+        <translation>Built-in device: not allowed</translation>
+    </message>
+    <message>
+        <source>Disk in use: eject it first</source>
+        <translation>Disk in use: eject it first</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation>Not allowed</translation>
+    </message>
+    <message>
+        <source>An administrator can allow this device by adding %1 to AllowVidPid in /Library/Preferences/com.theqvd.client.usbipd.plist.</source>
+        <translation>An administrator can allow this device by adding %1 to AllowVidPid in /Library/Preferences/com.theqvd.client.usbipd.plist.</translation>
+    </message>
+    <message>
+        <source>Keyboards and mice cannot be shared: the remote desktop would receive everything typed or clicked with them.</source>
+        <translation>Keyboards and mice cannot be shared: the remote desktop would receive everything typed or clicked with them.</translation>
+    </message>
+    <message>
+        <source>Network adapters cannot be shared: the remote desktop would get direct access to the network this adapter is connected to.</source>
+        <translation>Network adapters cannot be shared: the remote desktop would get direct access to the network this adapter is connected to.</translation>
+    </message>
+    <message>
+        <source>Built-in or non-removable devices of this Mac cannot be shared.</source>
+        <translation>Built-in or non-removable devices of this Mac cannot be shared.</translation>
+    </message>
+    <message>
+        <source>This disk has volumes mounted on this Mac. Eject them in the Finder first: sharing a disk in use can corrupt its data.</source>
+        <translation>This disk has volumes mounted on this Mac. Eject them in the Finder first: sharing a disk in use can corrupt its data.</translation>
+    </message>
+    <message>
+        <source>The QVD USB service does not allow sharing this device.</source>
+        <translation>The QVD USB service does not allow sharing this device.</translation>
+    </message>
+    <message>
+        <source>Manufacturer</source>
+        <translation>Manufacturer</translation>
+    </message>
+    <message>
+        <source>Product</source>
+        <translation>Product</translation>
+    </message>
+    <message>
+        <source>Serial</source>
+        <translation>Serial</translation>
+    </message>
+    <message>
+        <source>Hardware ID</source>
+        <translation>Hardware ID</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Problem code: %1</source>
+        <translation>Problem code: %1</translation>
+    </message>
+</context>
+<context>
+    <name>CommandLineParser</name>
+    <message>
+        <source>Register the USB redirection service and exit (it still has to be allowed in System Settings &gt; General &gt; Login Items)</source>
+        <translation>Register the USB redirection service and exit (it still has to be allowed in System Settings &gt; General &gt; Login Items)</translation>
+    </message>
+    <message>
+        <source>Unregister the USB redirection service and exit (run it before removing the application)</source>
+        <translation>Unregister the USB redirection service and exit (run it before removing the application)</translation>
     </message>
 </context>
 </TS>

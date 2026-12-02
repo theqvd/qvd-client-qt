@@ -28,11 +28,17 @@ ent() {   # ent <fichero> <audio:0|1>
 ent "$TMP/plain.plist" 0
 ent "$TMP/audio.plist" 1
 
-sign() {   # sign <ruta>   (entitlements segun el nombre: solo pulseaudio usa el microfono)
+sign() {   # sign <ruta>   (entitlements segun el nombre: pulseaudio y la app principal usan el microfono)
     local f=$1 args=()
     local base; base=$(basename "$f")
-    if [ "$base" = pulseaudio ]; then args=(--entitlements "$TMP/audio.plist")
+    # Con hardened runtime, TCC atribuye el microfono al proceso responsable, la app principal
+    # (com.theqvd.client), no a pulseaudio: sin el entitlement en la app, tccd ni pregunta
+    # ("requires entitlement com.apple.security.device.audio-input but it is missing for responsible=...").
+    # La app va la ultima y sin --deep, asi que no pisa los entitlements de pulseaudio.
+    if [ "$base" = pulseaudio ] || [ "$f" = "$APP" ]; then args=(--entitlements "$TMP/audio.plist")
     elif [ $ADHOC = 1 ]; then args=(--entitlements "$TMP/plain.plist"); fi
+    # servicio USB (#141): identificador propio, el que comprueba el cliente
+    [ "$base" = qvd-usbipd ] && args+=(-i com.theqvd.client.usb)
     codesign --force --options runtime $TS ${args[@]+"${args[@]}"} -s "$SIGN_ID" "$f"
 }
 main_exec() {   # ejecutable principal de un .app: lo firma la propia .app
@@ -40,6 +46,23 @@ main_exec() {   # ejecutable principal de un .app: lo firma la propia .app
     case "$d" in *.app/Contents/MacOS) ;; *) return 1;; esac
     [ "$(basename "$f")" = "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${d%/MacOS}/Info.plist" 2>/dev/null)" ]
 }
+
+# Build de desarrollo del USB (QVD_USB_DEV_SIGNING=1: el servicio root acepta a cualquier proceso firmado con el
+# identificador del cliente): nunca se firma. Marcador QVD_USB_DEV_BUILD_MARKER de qvd_usbipd_protocol.h.
+# Tampoco uno que acepte firmas Apple Development (QVD_USBIPD_ALLOW_APPLE_DEVELOPMENT, QVD_USB_APPLE_DEVELOPMENT_MARKER).
+DEV_MARK=QVD-USB-DEV-BUILD-NO-DISTRIBUIR
+APPLEDEV_MARK=QVD-USB-APPLE-DEVELOPMENT-NO-DISTRIBUIR
+for f in "$APP/Contents/MacOS/qvd-usbipd" "$APP/Contents/Frameworks/libqvdclient.dylib"; do
+    [ -f "$f" ] || continue
+    if grep -q -a -F "$DEV_MARK" "$f"; then
+        echo "ERROR: $f es un build de DESARROLLO del USB (QVD_USB_DEV_SIGNING=1): no se firma. Recompilar sin el."
+        exit 1
+    fi
+    if grep -q -a -F "$APPLEDEV_MARK" "$f"; then
+        echo "ERROR: $f acepta firmas Apple Development (build de pruebas): no se firma. Recompilar con SIGN_ID Developer ID."
+        exit 1
+    fi
+done
 
 xattr -cr "$APP"
 echo "== 1. Mach-O sueltos (dylibs, plugins, modulos, ayudantes)"

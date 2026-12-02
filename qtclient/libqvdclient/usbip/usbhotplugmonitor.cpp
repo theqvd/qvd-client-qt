@@ -4,6 +4,11 @@
 #include <QSocketNotifier>
 #include <QTimer>
 
+#ifdef Q_OS_MACOS
+#include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/IOKitLib.h>
+#endif
+
 #ifdef Q_OS_LINUX
 #include <fcntl.h>
 #include <libudev.h>
@@ -18,7 +23,7 @@ UsbHotplugMonitor::~UsbHotplugMonitor() {
 }
 
 bool UsbHotplugMonitor::isRunning() const {
-    return m_notifier != nullptr;
+    return m_notifier != nullptr || m_io_port != nullptr;
 }
 
 #ifdef Q_OS_LINUX
@@ -161,7 +166,155 @@ void UsbHotplugMonitor::scheduleAdd(const QString &busid) {
     });
 }
 
-#else  // !Q_OS_LINUX
+#elif defined(Q_OS_MACOS)
+
+namespace {
+
+qint64 cfInt(io_service_t svc, CFStringRef key) {
+    CFTypeRef ref = IORegistryEntryCreateCFProperty(svc, key, kCFAllocatorDefault, 0);
+    qint64 v = -1;
+    if (ref != nullptr) {
+        if (CFGetTypeID(ref) != CFNumberGetTypeID() || !CFNumberGetValue((CFNumberRef)ref, kCFNumberSInt64Type, &v)) {
+            v = -1;
+        }
+        CFRelease(ref);
+    }
+    return v;
+}
+
+// libusb (darwin): bus = byte alto del locationID, un nibble por nivel de puerto
+QString busidFromLocation(quint32 loc) {
+    QString busid = QString::number(loc >> 24) + QLatin1Char('-');
+    for (int i = 0; i < 6; ++i) {
+        const quint32 port = (loc >> (20 - 4 * i)) & 0x0f;
+        if (port == 0) break;
+        if (i > 0) busid += QLatin1Char('.');
+        busid += QString::number(port);
+    }
+    return busid;
+}
+
+}  // namespace
+
+bool UsbHotplugMonitor::start() {
+    if (isRunning()) return true;
+    m_io_port = IONotificationPortCreate(kIOMainPortDefault);
+    if (m_io_port == nullptr) {
+        qWarning() << "[UsbHotplugMonitor] IONotificationPortCreate() failed";
+        return false;
+    }
+    CFRunLoopAddSource(CFRunLoopGetMain(), IONotificationPortGetRunLoopSource(m_io_port), kCFRunLoopCommonModes);
+    // Cada IOServiceMatching se consume en su llamada: uno por notificacion
+    kern_return_t kr = IOServiceAddMatchingNotification(m_io_port, kIOFirstMatchNotification,
+                                                        IOServiceMatching("IOUSBHostDevice"), ioDevicesAdded, this,
+                                                        &m_io_added);
+    if (kr == KERN_SUCCESS) {
+        kr = IOServiceAddMatchingNotification(m_io_port, kIOTerminatedNotification,
+                                              IOServiceMatching("IOUSBHostDevice"), ioDevicesRemoved, this,
+                                              &m_io_removed);
+    }
+    if (kr != KERN_SUCCESS) {
+        qWarning() << "[UsbHotplugMonitor] IOServiceAddMatchingNotification() failed:" << kr;
+        stop();
+        return false;
+    }
+    // Vaciar los iteradores los arma; los presentes son los conocidos al empezar
+    drainAdded(m_io_added, false);
+    drainRemoved(m_io_removed, false);
+    qInfo() << "[UsbHotplugMonitor] Started (IOKit," << m_known_devices.size() << "USB devices present)";
+    return true;
+}
+
+void UsbHotplugMonitor::stop() {
+    if (m_io_added != 0) {
+        IOObjectRelease(m_io_added);
+        m_io_added = 0;
+    }
+    if (m_io_removed != 0) {
+        IOObjectRelease(m_io_removed);
+        m_io_removed = 0;
+    }
+    if (m_io_port != nullptr) {
+        IONotificationPortDestroy(m_io_port);  // quita tambien su fuente del run loop
+        m_io_port = nullptr;
+    }
+    m_known_devices.clear();
+    m_pending_adds.clear();
+    m_pending_removes.clear();
+    m_io_entries.clear();
+}
+
+void UsbHotplugMonitor::ioDevicesAdded(void *refcon, unsigned int iterator) {
+    static_cast<UsbHotplugMonitor *>(refcon)->drainAdded(iterator, true);
+}
+
+void UsbHotplugMonitor::ioDevicesRemoved(void *refcon, unsigned int iterator) {
+    static_cast<UsbHotplugMonitor *>(refcon)->drainRemoved(iterator, true);
+}
+
+void UsbHotplugMonitor::drainAdded(unsigned int iterator, bool notify) {
+    io_service_t svc;
+    while ((svc = IOIteratorNext(iterator)) != 0) {
+        const qint64 loc = cfInt(svc, CFSTR("locationID"));
+        const qint64 vid = cfInt(svc, CFSTR("idVendor"));
+        const qint64 pid = cfInt(svc, CFSTR("idProduct"));
+        uint64_t entry = 0;
+        IORegistryEntryGetRegistryEntryID(svc, &entry);
+        IOObjectRelease(svc);
+        if (loc < 0 || vid < 0 || pid < 0) continue;
+        const QString busid = busidFromLocation(quint32(loc));
+        const QString v = QString::asprintf("%04x", unsigned(vid));
+        const QString p = QString::asprintf("%04x", unsigned(pid));
+        m_io_entries.insert(entry, busid);
+        m_known_devices.insert(busid, qMakePair(v, p));
+        if (!notify) continue;
+        if (m_pending_removes.remove(busid)) {
+            // Lo ha capturado o devuelto el servicio USB (re-enumeracion), no es un enchufe nuevo
+            qInfo() << "[UsbHotplugMonitor] re-enumerated" << busid << v << ":" << p << "(ignored)";
+            continue;
+        }
+        qInfo() << "[UsbHotplugMonitor] add" << busid << v << ":" << p;
+        scheduleAdd(busid);
+    }
+}
+
+void UsbHotplugMonitor::drainRemoved(unsigned int iterator, bool notify) {
+    io_service_t svc;
+    while ((svc = IOIteratorNext(iterator)) != 0) {
+        uint64_t entry = 0;
+        IORegistryEntryGetRegistryEntryID(svc, &entry);
+        IOObjectRelease(svc);
+        const QString busid = m_io_entries.take(entry);
+        if (!notify || busid.isEmpty()) continue;
+        m_pending_adds.remove(busid);
+        m_pending_removes.insert(busid);
+        QTimer::singleShot(REENUM_GRACE_MS, this, [this, busid]() {
+            if (!m_pending_removes.remove(busid)) return;  // volvio: re-enumeracion
+            const QPair<QString, QString> id = m_known_devices.take(busid);
+            qInfo() << "[UsbHotplugMonitor] remove" << busid << id.first << ":" << id.second;
+            emit deviceRemoved(busid, id.first, id.second);
+        });
+    }
+}
+
+void UsbHotplugMonitor::udevDataAvailable() {
+}
+
+void UsbHotplugMonitor::primeKnownDevices() {
+}
+
+void UsbHotplugMonitor::scheduleAdd(const QString &busid) {
+    if (m_pending_adds.contains(busid)) return;
+    m_pending_adds.insert(busid);
+    QTimer::singleShot(DEBOUNCE_MS, this, [this, busid]() {
+        if (!m_pending_adds.remove(busid)) return;
+        auto it = m_known_devices.constFind(busid);
+        if (it == m_known_devices.constEnd()) return;
+        emit deviceAdded(busid, it.value().first, it.value().second);
+    });
+}
+
+#else  // !Q_OS_LINUX && !Q_OS_MACOS
 
 bool UsbHotplugMonitor::start() {
     qInfo() << "[UsbHotplugMonitor] Not supported on this platform";

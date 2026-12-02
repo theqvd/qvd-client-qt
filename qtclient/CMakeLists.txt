@@ -76,12 +76,12 @@ if (NOT QVD_VERSION_MAJOR)
 endif()
 
 if (NOT QVD_VERSION_MINOR)
-    set (QVD_VERSION_MINOR 1)
+    set (QVD_VERSION_MINOR 2)
 endif()
 
-# NOT DEFINED: una revisión 0 explícita (etiqueta x.y.0) no debe pasar a 3.
+# NOT DEFINED: una revisión 0 explícita (etiqueta x.y.0) se respeta.
 if (NOT DEFINED QVD_VERSION_REVISION OR QVD_VERSION_REVISION STREQUAL "")
-    set (QVD_VERSION_REVISION 3)
+    set (QVD_VERSION_REVISION 0)
 endif()
 
 if (NOT QVD_BUILD)

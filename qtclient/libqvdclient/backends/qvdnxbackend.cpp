@@ -38,6 +38,14 @@ QVDNXBackend::~QVDNXBackend() {
     // an unrelated reason (the QVD control connection dropping) hits this
     // reentrancy.
     m_process.disconnect();
+
+    // El forwarder es hijo de this y Qt lo borraria al final (deleteChildren), despues de
+    // destruir m_proxy_listener y el socket de nxproxy que referencia: ese socket, al morir,
+    // le entregaba readChannelFinished() con el forwarder vivo y la otra referencia ya colgando
+    // (SIGSEGV en SocketForwarder::socketA_finished al salir con la sesion abierta). Se borra
+    // aqui, con los dos sockets aun vivos, igual que hace stop().
+    delete m_forwarder;
+    m_forwarder = nullptr;
 }
 
 QVDConnectionParameters *QVDNXBackend::getParameters() const {
@@ -108,6 +116,8 @@ void QVDNXBackend::connectionAccepted() {
     qDebug() << "NXProxy connected to listener, starting forwarder";
 
     QTcpSocket *connection = m_proxy_listener.nextPendingConnection();
+    // nxproxy pone TCP_NODELAY en su extremo; este es el nuestro (como hacia QVD::Client::Proxy en Perl)
+    connection->setSocketOption(QAbstractSocket::LowDelayOption, 1);
 
     if (m_forwarder)
         delete m_forwarder;

@@ -9,6 +9,8 @@
 #include <QSettings>
 #include <QCoreApplication>
 #include <QMessageBox>
+#include <QMutex>
+#include <QMutexLocker>
 #ifdef Q_OS_UNIX
 #include <signal.h>
 #endif
@@ -38,6 +40,9 @@ void LogHandler(QtMsgType type, const QMessageLogContext &context, const QString
         level = " FATAL";
         break;
     }
+    // Tambien escriben otros hilos (la lista USB de macOS, las colas de XPC): una linea cada vez
+    static QMutex log_mutex;
+    QMutexLocker locker(&log_mutex);
     QDateTime now = QDateTime::currentDateTime();
 #if QT_VERSION >= QT_VERSION_CHECK(5, 7, 0)
     qvd_log_stream << now.toString(Qt::ISODateWithMs) << level << " [" << context.file << ":" << context.line << "] " << maskSecrets(msg) << "\n";

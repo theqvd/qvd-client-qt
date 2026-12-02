@@ -11,4 +11,11 @@
  */
 void macInstallDockReopenHandler(std::function<void()> callback);
 
+/**
+ * Saca el proceso de App Nap mientras viva. Durante una sesion la ventana del cliente queda oculta o tapada
+ * por la del servidor X y macOS lo pasa a prioridad de segundo plano (PRI 4, temporizadores agrupados), pero
+ * es este proceso el que cifra y reenvia todo el trafico NX entre nxproxy y el servidor.
+ */
+void macDisableAppNap();
+
 #endif // MACDOCK_H

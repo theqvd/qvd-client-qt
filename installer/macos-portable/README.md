@@ -11,6 +11,15 @@ NXPROXY_BIN=<dir_nx>/nxproxy XSERVER_DIR=<dir_xs> ./build-portable.sh [trabajo] 
 ./make-dmg.sh / ./sign-notarize.sh                   # distribucion (ver LEEME-firma.txt)
 ```
 
+USB (#141, 5.2.0): con `QVD_ENABLE_USB_MACOS=1` (y `USBIPDCPP_SRC=<clon de usbipdcpp, rama qvd-adopt-fd>` o
+`QVD_GIT_BASE`), `build-portable.sh` llama a `build-usbipd.sh`, que mete en la app el servicio `qvd-usbipd`
+(`qtclient/privileged/macos-usbipd`) y su plist de LaunchDaemon; libusb, fmt, spdlog y asio salen de `build-deps.sh`.
+El servicio necesita macOS 13.3 (std::format); la app sigue en 13.0 y en 13.0-13.2 no ofrece USB. El cliente registra
+el servicio con SMAppService al activar la redireccion USB y el usuario lo permite una vez en Ajustes del Sistema >
+General > Items de inicio. `QVD_USB_DEV_SIGNING=1` (solo pruebas con firma ad-hoc) hace que cliente y servicio se
+reconozcan solo por el identificador de firma. Desinstalar: `QVD_Client --unregister-usb-service` antes de borrar la
+app (lo hace el cask); si no, launchd conserva una entrada huerfana.
+
 ## Version minima: macOS 13.0 (Ventura), Apple silicon
 
 `fetch-src.sh` fija `MACOSX_DEPLOYMENT_TARGET=13.0` (se puede cambiar en el entorno) y todas las recetas compilan
@@ -22,10 +31,18 @@ prefijo (mismas versiones y mismas versiones de compatibilidad). `build-portable
 bundle tiene `minos` posterior, si una dependencia queda fuera de la app o si una referencia `@rpath` no se resuelve.
 
 Adelgazado: sin plugins Qt de TIFF/WebP; freetype sin brotli/harfbuzz/bzip2 ni HVF (libhvf solo existe en macOS
-recientes); libsndfile sin FLAC/Ogg/Vorbis/Opus/MP3; PulseAudio sin glib/orc/soxr/openssl/dbus (con speexdsp).
-Fuera de la app frente a la version anterior: brotli, flac, lame, libogg, libsoxr, libtiff, libvorbis, mpg123,
-opus, orc, webp, xz. glib y PulseAudio se configuran sin `pipe2` (macOS 27): `meson` lo daria por bueno.
-PulseAudio lleva el parche de Homebrew para macOS (`patches/pulseaudio-17.0-c1990dd0-macos.diff`, sha256 46505b7f...).
+recientes); libsndfile sin FLAC/Ogg/Vorbis/Opus/MP3; PulseAudio sin glib/orc/soxr/openssl/dbus (con speexdsp y
+libopus). Fuera de la app frente a la version anterior: brotli, flac, lame, libogg, libsoxr, libtiff, libvorbis,
+mpg123, orc, webp, xz. glib y PulseAudio se configuran sin `pipe2` (macOS 27): `meson` lo daria por bueno.
+PulseAudio lleva el parche de Homebrew para macOS (`patches/pulseaudio-17.0-c1990dd0-macos.diff`, sha256 46505b7f...)
+y la compresion Opus de QVD (`patches/pulseaudio-17.0-qvd-opus.diff`): porte a 17.0 de la rama `opus-extraopts-v14.2`
+(cb9d153c) de `third-party/pulseaudio`, la del cliente Windows. En macOS el audio de la sesion es siempre el comprimido
+(`compression=opus` en el tunel de la VM): sin ese parche el tunel se queda colgado y no suena nada. Un prefijo de
+`build-deps.sh` anterior al parche se rehace con `rm <prefijo>/.hecho/pulseaudio`.
+
+Arranque del audio (#6): con audio comprimido el cliente macOS arranca su PulseAudio y espera a que escuche en el
+puerto de audio (63731) antes de lanzar nxproxy; la VM abre el tunel al empezar la sesion y no reintenta. Linux y
+Windows siguen arrancandolo desde el canal esclavo, como antes.
 
 ## Fuentes de terceros (repositorios third-party de QVD)
 

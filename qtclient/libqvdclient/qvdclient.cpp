@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -11,6 +12,7 @@
 #include <QNetworkRequest>
 #include <QSysInfo>
 #include <QTcpServer>
+#include <QTimer>
 #include <QTimeZone>
 #include <QUrlQuery>
 #include <QtDebug>
@@ -18,6 +20,7 @@
 #include "backends/qvdbackend.h"
 #include "qvdhttp.h"
 #include "qvdnetworkreply.h"
+#include "slaveclient/commands/connectaudio.h"
 #include "slaveclient/qvdslaveclient.h"
 #include "usbip/usbdevicelist.h"
 
@@ -50,6 +53,12 @@ static QString speedToString(QVDConnectionParameters::ConnectionSpeed s) {
 
 QVDClient::QVDClient(QObject *parent) : QObject(parent) {
     qRegisterMetaType<QVDClient::AuthToken>("QVDClient::AuthToken");
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+    // Cmd-Q con la sesion abierta: sin esto el PulseAudio local seguiria vivo en el puerto de audio
+    if (QCoreApplication::instance() != nullptr) {
+        connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, &QVDClient::stopLocalAudio);
+    }
+#endif
 }
 
 QTcpSocket *QVDClient::getSocket() {
@@ -317,6 +326,7 @@ void QVDClient::disconnectFromQVD() {
     qDebug() << "Disconnecting from QVD";
 
     stopUsbHotplugMonitor();
+    stopLocalAudio();
 
     if (m_socket) {
         m_socket->close();
@@ -341,6 +351,11 @@ void QVDClient::disconnectFromQVD() {
 
 void QVDClient::qvd_connectionEstablished() {
     qInfo() << "In connectionEstablished()";
+
+    // Por este socket va despues todo el NX (y el canal esclavo): sin Nagle, los mensajes cortos de
+    // teclado y raton no esperan al ACK del anterior. El cliente Perl ya lo hacia (QVD::HTTPC) y el L7R
+    // lo pone en su extremo. Se aplica con el socket conectado: antes de conectar Qt 5 lo ignora.
+    m_socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
 
     emit connectionEstablished();
 }
@@ -454,7 +469,67 @@ void QVDClient::qvd_vmConnected() {
     }
 
     emit sessionStarting();
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+    if (m_parameters && m_parameters->audio() && m_parameters->audioCompression()) {
+        startLocalAudioThenBackend();
+        return;
+    }
+#endif
     m_backend->start(m_socket);
+}
+
+// macOS (#6). Linux y Windows siguen arrancando su PulseAudio desde el canal esclavo, como antes:
+// alli el PulseAudio propio se configura por el modulo CLI (Linux, ademas con el del sistema) y su
+// senal de "listo" no es la misma; este orden solo se ha probado en macOS.
+void QVDClient::startLocalAudioThenBackend() {
+    stopLocalAudio();
+    qInfo() << "Starting local PulseAudio before nxproxy";
+    m_local_audio = new ConnectAudio(m_backend->audioPort());
+    m_local_audio->setMicrophone(m_parameters->microphone());
+    m_backend_start_pending = true;
+    // commandSuccessful: el demonio ha cargado el .pa (module-native-protocol-tcp ya escucha en el
+    // puerto) y ha dicho "Daemon startup complete"
+    connect(m_local_audio, &QVDSlaveCommand::commandSuccessful, this, [this]() {
+        qInfo() << "Local PulseAudio listening on port" << m_backend->audioPort();
+        startPendingBackend();
+    });
+    connect(m_local_audio, &QVDSlaveCommand::commandFailed, this, [this]() {
+        qWarning() << "Local PulseAudio failed, starting the session without audio";
+        startPendingBackend();
+    });
+    // Si el demonio no llega a arrancar (p. ej. el puerto esta ocupado y sale), la sesion no espera mas
+    QTimer::singleShot(3000, m_local_audio, [this]() {
+        if (m_backend_start_pending)
+            qWarning() << "Local PulseAudio not ready after 3 s, starting the session anyway";
+        startPendingBackend();
+    });
+    m_local_audio->run();
+}
+
+void QVDClient::startPendingBackend() {
+    if (!m_backend_start_pending)
+        return;
+    m_backend_start_pending = false;
+    if (!m_backend || !m_socket || m_socket->state() != QAbstractSocket::ConnectedState) {
+        qWarning() << "Session ended while waiting for the local PulseAudio";
+        return;
+    }
+    m_backend->start(m_socket);
+}
+
+// --connect-to-vm no pasa por a.exec(), asi que aboutToQuit no llega: al salir de la app
+// en plena sesion (Cmd-Q, Apple Event quit) el PulseAudio local quedaba huerfano.
+QVDClient::~QVDClient() {
+    stopLocalAudio();
+}
+
+void QVDClient::stopLocalAudio() {
+    m_backend_start_pending = false;
+    if (m_local_audio) {
+        m_local_audio->stop();
+        m_local_audio->deleteLater();
+        m_local_audio = nullptr;
+    }
 }
 
 void QVDClient::qvd_pong() {
@@ -509,23 +584,23 @@ void QVDClient::backend_listeningOnTcp(QVDBackend::NXChannel channel, quint16 po
             }
 
             if (m_parameters->usb_forwarding()) {
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
                 // Devices coming from the CLI/URI/env (vid:pid[@serial] specs,
                 // USBDevice::deserialize) carry no sysfs location: busnum() and
                 // devpath() are empty, so fullDevPath() would be "-" and every
                 // sysfs operation in ShareUSBDevice would target a nonexistent
                 // busid. The GUI never hits this because its device model is
                 // populated from a real enumeration. Resolve such specs here
-                // against the connected-device list (UsbDeviceList::refresh()
-                // is synchronous on Linux) before sharing.
+                // against the connected-device list (refreshBlocking(): on
+                // macOS refresh() is asynchronous) before sharing.
                 UsbDeviceList connected_devices;
                 bool enumerated = false;
 #endif
                 for (auto dev : m_parameters->sharedUsbDevices()) {
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
                     if (dev.busnum().isEmpty()) {
                         if (!enumerated) {
-                            connected_devices.refresh();
+                            connected_devices.refreshBlocking();
                             enumerated = true;
                         }
                         bool found = false;
@@ -565,7 +640,8 @@ void QVDClient::backend_listeningOnTcp(QVDBackend::NXChannel channel, quint16 po
                 }
             }
 
-            if (m_parameters->audio() && m_parameters->audioCompression()) {
+            // macOS: ya arrancado antes que nxproxy (startLocalAudioThenBackend)
+            if (m_parameters->audio() && m_parameters->audioCompression() && !m_local_audio) {
                 qInfo() << "Starting compressed audio";
                 auto slave = createSlaveClient();
                 // quint16 temp_audio_port = 63731;  // TODO: generate dynamically
@@ -666,9 +742,17 @@ void QVDClient::usb_deviceAdded(const QString &busid, const QString &vendorId, c
     // Match by physical port (busid) first, then by device identity (vid:pid)
     // in case it was plugged into a different port.
     QString match_key;
-    if (m_pending_usb_reattach.contains(busid)) {
+    // Same port: it must also be the same device (vid:pid), when we know which one it was. Another device plugged
+    // into that port does not take its entry, which stays pending in case the right one comes back; it may still be
+    // another pending device that moved ports, found below by vid:pid.
+    const QString expected_here = m_pending_usb_reattach.value(busid);
+    if (m_pending_usb_reattach.contains(busid) && (expected_here.isEmpty() || expected_here == vidpid)) {
         match_key = busid;
     } else {
+        if (m_pending_usb_reattach.contains(busid)) {
+            qInfo() << "USB device" << busid << "(" << vidpid << ") is not the one that was shared there ("
+                    << expected_here << ")";
+        }
         for (auto it = m_pending_usb_reattach.constBegin(); it != m_pending_usb_reattach.constEnd(); ++it) {
             if (!it.value().isEmpty() && it.value() == vidpid) {
                 match_key = it.key();
@@ -704,7 +788,7 @@ void QVDClient::usb_deviceAdded(const QString &busid, const QString &vendorId, c
     m_session_shared_usb.insert(busid, pending_vidpid.isEmpty() ? pending_vidpid : vidpid);
 
     auto slave = createSlaveClient();
-    slave->shareUsbBusIdWithVM(busid);
+    slave->shareUsbBusIdWithVM(busid, vidpid);
 }
 
 void QVDClient::qvd_sslErrors(const QList<QSslError> &errors) {

@@ -39,3 +39,17 @@ void macInstallDockReopenHandler(std::function<void()> callback)
                                                      forEventClass:kCoreEventClass
                                                         andEventID:kAEReopenApplication];
 }
+
+void macDisableAppNap()
+{
+    static id<NSObject> activity = nil;
+    if (activity)
+        return;
+    // Sin NSActivityIdleSystemSleepDisabled: el Mac puede dormirse igual si el usuario no lo usa.
+    activity = [[NSProcessInfo processInfo]
+        beginActivityWithOptions:(NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical)
+                          reason:@"QVD: reenvio del trafico de la sesion remota"];
+#if !__has_feature(objc_arc)
+    [activity retain];
+#endif
+}

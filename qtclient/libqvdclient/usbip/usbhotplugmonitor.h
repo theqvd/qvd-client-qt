@@ -12,6 +12,7 @@
 class QSocketNotifier;
 struct udev;
 struct udev_monitor;
+struct IONotificationPort;
 
 /**
  * @brief Monitors USB hot-plug events (plug/unplug) via libudev.
@@ -32,12 +33,20 @@ struct udev_monitor;
  *    settles the device (driver probe, interfaces) in the instants after
  *    the add uevent, and sharing it too early can race that process.
  *
- * Only implemented on Linux; start() returns false elsewhere.
+ * macOS (#141): IOKit notifications (IOUSBHostDevice first match /
+ * terminated) on the main run loop; busid is derived from locationID the way
+ * libusb/usbipdcpp do it ("<bus>-<port>[.<port>]*"). Capturing a device for
+ * USB/IP (and handing it back) makes macOS re-enumerate it: a remove followed
+ * by an add of the same busid within REENUM_GRACE_MS is taken as that and
+ * ignored, so removals are reported REENUM_GRACE_MS late.
+ *
+ * Implemented on Linux and macOS; start() returns false elsewhere.
  */
 class LIBQVDCLIENT_EXPORT UsbHotplugMonitor : public QObject {
     Q_OBJECT
    public:
     static constexpr int DEBOUNCE_MS = 400;
+    static constexpr int REENUM_GRACE_MS = 2000;  // macOS only
 
     explicit UsbHotplugMonitor(QObject *parent = nullptr);
     ~UsbHotplugMonitor() override;
@@ -74,6 +83,17 @@ class LIBQVDCLIENT_EXPORT UsbHotplugMonitor : public QObject {
     struct udev *m_udev = nullptr;
     struct udev_monitor *m_monitor = nullptr;
     QSocketNotifier *m_notifier = nullptr;
+
+    // macOS (IOKit)
+    static void ioDevicesAdded(void *refcon, unsigned int iterator);
+    static void ioDevicesRemoved(void *refcon, unsigned int iterator);
+    void drainAdded(unsigned int iterator, bool notify);
+    void drainRemoved(unsigned int iterator, bool notify);
+    IONotificationPort *m_io_port = nullptr;
+    unsigned int m_io_added = 0;    // io_iterator_t
+    unsigned int m_io_removed = 0;  // io_iterator_t
+    QMap<quint64, QString> m_io_entries;  // registry entry id -> busid
+    QSet<QString> m_pending_removes;
 
     // busid -> (vid, pid) of currently present devices (for the remove case)
     QMap<QString, QPair<QString, QString>> m_known_devices;

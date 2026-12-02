@@ -236,8 +236,9 @@ QString PulseAudio::sendCommand(const QString &command)
 
 void PulseAudio::stop()
 {
-#ifdef Q_OS_MACOS
-    // El demonio propio vive solo mientras dura la sesion de audio.
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+    // El demonio propio vive solo mientras dura la sesion de audio (en Linux quedaba huerfano al salir).
+    // El PulseAudio del sistema (m_using_existing_process) no se toca.
     if (!m_using_existing_process && m_process.state() != QProcess::NotRunning) {
         qInfo() << "Stopping pulseaudio";
         m_process.terminate();

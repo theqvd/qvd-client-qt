@@ -50,7 +50,7 @@ const QMap<QString, QVDConnectionParameters::ParameterMeta> &QVDConnectionParame
             genParameterMeta(KEY_PASSWORD, QVariant::String, QString(), "Login password"),
             genParameterMeta(KEY_SECOND_FACTOR, QVariant::String, QString(), "Second factor for authentication"),
             genParameterMeta(KEY_TOKEN, QVariant::String, QString(), "Bearer token for authentication"),
-            genParameterMeta(KEY_CONNECTION_SPEED, QVariant::Int, QVDConnectionParameters::ADSL, "Connection speed (modem, isdn, adsl, wan, lan, local)"),
+            genParameterMeta(KEY_CONNECTION_SPEED, QVariant::Int, QVDConnectionParameters::WAN, "Connection speed (modem, isdn, adsl, wan, lan, local)"),
             genParameterMeta(KEY_GEOMETRY, QVariant::Size, QSize(1024, 768), "Window geometry (e.g. 1024x768)"),
             genParameterMeta(KEY_KEYBOARD, QVariant::String, QString("empty/empty"), "Keyboard layout"),
             genParameterMeta(KEY_NXAGENT_EXTRA_ARGS, QVariant::String, QString(), "Extra arguments for nxagent"),
@@ -121,7 +121,7 @@ QString QVDConnectionParameters::secondFactor() const { return m_params.value(KE
 void QVDConnectionParameters::setSecondFactor(const QString &second_factor) { m_params[KEY_SECOND_FACTOR] = second_factor; }
 QString QVDConnectionParameters::token() const { return m_params.value(KEY_TOKEN).toString(); }
 void QVDConnectionParameters::setToken(const QString &token) { m_params[KEY_TOKEN] = token; }
-QVDConnectionParameters::ConnectionSpeed QVDConnectionParameters::connectionSpeed() const { return static_cast<ConnectionSpeed>(m_params.value(KEY_CONNECTION_SPEED, ADSL).toInt()); }
+QVDConnectionParameters::ConnectionSpeed QVDConnectionParameters::connectionSpeed() const { return static_cast<ConnectionSpeed>(m_params.value(KEY_CONNECTION_SPEED, WAN).toInt()); }
 void QVDConnectionParameters::setConnectionSpeed(const ConnectionSpeed &connectionSpeed) { m_params[KEY_CONNECTION_SPEED] = static_cast<int>(connectionSpeed); }
 QSize QVDConnectionParameters::geometry() const { return m_params.value(KEY_GEOMETRY, QSize(1024, 768)).toSize(); }
 void QVDConnectionParameters::setGeometry(const QSize &geometry) { m_params[KEY_GEOMETRY] = geometry; }

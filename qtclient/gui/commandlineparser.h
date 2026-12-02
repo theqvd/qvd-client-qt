@@ -20,7 +20,9 @@ class CommandLineParser {
         CommandLineStopVm,
         CommandLineAuthenticateUser,
         CommandLineListApplications,
-        CommandLineCreateAuthToken
+        CommandLineCreateAuthToken,
+        CommandLineRegisterUsbService,    // macOS (#141)
+        CommandLineUnregisterUsbService   // macOS (#141)
     };
 
     struct MiscParameters {

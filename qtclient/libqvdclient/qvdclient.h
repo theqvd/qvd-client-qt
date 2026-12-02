@@ -18,6 +18,8 @@
 #include "socketforwarder.h"
 #include "usbip/usbhotplugmonitor.h"
 
+class ConnectAudio;
+
 class LIBQVDCLIENT_EXPORT QVDClient : public QObject {
     Q_OBJECT
    public:
@@ -86,8 +88,18 @@ class LIBQVDCLIENT_EXPORT QVDClient : public QObject {
     void startUsbHotplugMonitor();
     void stopUsbHotplugMonitor();
 
+    // macOS (#6): con audio comprimido, el PulseAudio propio se arranca y se espera a que escuche
+    // ANTES de lanzar nxproxy. La VM conecta su tunel de audio en cuanto empieza la sesion y no
+    // reintenta: si el PulseAudio aun no escucha, el audio se pierde para toda la sesion.
+    ConnectAudio *m_local_audio = nullptr;
+    bool m_backend_start_pending = false;
+    void startLocalAudioThenBackend();
+    void startPendingBackend();
+    void stopLocalAudio();
+
    public:
     explicit QVDClient(QObject *parent = nullptr);
+    ~QVDClient() override;
 
     QString getNXProxy() const;
 

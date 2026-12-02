@@ -83,7 +83,11 @@ class QVDSlaveClient : public QObject {
      * This function begins the request and returns immediately.
      */
     void shareUsbWithVM(const USBDevice &device);
-    void shareUsbBusIdWithVM(const QString &busid);
+    /**
+     * Share the device at a bus ID. With expectedVidPid ("vvvv:pppp", as UsbHotplugMonitor reports it) the share
+     * fails unless the device at that bus ID is that one (macOS: checked by the qvd-usbipd service).
+     */
+    void shareUsbBusIdWithVM(const QString &busid, const QString &expectedVidPid = QString());
 
     /**
      * @brief openFileOnVM

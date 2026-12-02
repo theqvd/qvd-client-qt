@@ -1,0 +1,9 @@
+// Generado por CMake (usbip/macos/qvdusbipd_client_config.h.in). No editar.
+#pragma once
+
+// Requisito de firma que tiene que cumplir el servicio qvd-usbipd al que se conecta el cliente.
+#define QVD_USBIPD_SERVICE_REQUIREMENT "@QVD_USBIPD_SERVICE_REQUIREMENT_ESC@"
+// 1 si es un build de desarrollo (QVD_USBIPD_DEV_SERVICE_ID: servicio por identificador, sin equipo).
+#define QVD_USBIPD_DEV_BUILD @QVD_USBIPD_CLIENT_DEV_BUILD@
+// 1 si acepta un servicio firmado con Apple Development del equipo (QVD_USBIPD_ALLOW_APPLE_DEVELOPMENT, solo pruebas).
+#define QVD_USBIPD_APPLE_DEVELOPMENT @QVD_USBIPD_CLIENT_APPLE_DEVELOPMENT@

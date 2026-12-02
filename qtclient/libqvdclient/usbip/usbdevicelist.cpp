@@ -2,6 +2,17 @@
 #include <QString>
 #include <QDebug>
 
+#ifdef Q_OS_MACOS
+#include <QCoreApplication>
+#include <QPointer>
+#include <thread>
+#include "macos/qvdusbipdclient.h"
+#include "macos/qvdusbservice.h"
+#include "qvd_usbipd_protocol.h"
+
+static bool macListDevices(QList<USBDevice> &devices, QString &error_out);
+#endif
+
 #ifdef Q_OS_WIN32
 #include <QJsonObject>
 #include <QJsonDocument>
@@ -76,7 +87,19 @@ void UsbDeviceList::setDevicePath(const QDir &device_path)
     m_device_path = device_path;
 }
 
+#ifndef Q_OS_MACOS
+void UsbDeviceList::refreshBlocking() {
+    refresh();
+}
+#endif
+
 void UsbDeviceList::refresh() {
+#ifdef Q_OS_MACOS
+    if (m_mac_listing) {
+        m_mac_list_again = true;  // one more pass when the current one ends
+        return;
+    }
+#endif
     m_devices.clear();
 
 #ifdef Q_OS_LINUX
@@ -95,6 +118,34 @@ void UsbDeviceList::refresh() {
 
     qInfo() << "Device list done.";
     emit updated(true);
+#endif
+#ifdef Q_OS_MACOS
+    // macOS (#141): the list comes from the qvd-usbipd service (root, it can
+    // read every device) over XPC, in a worker thread: if launchd does not
+    // start the service (it has to be approved again after some updates) the
+    // call waits for its timeout, and the window must not wait with it.
+    const auto status = QvdUsbService::status();
+    if (status != QvdUsbService::Status::Enabled) {
+        qInfo() << "USB service not enabled (" << QvdUsbService::statusName(status) << "): no USB device list";
+        m_error.clear();
+        emit updated(false);
+        return;
+    }
+    m_mac_listing = true;
+    QPointer<UsbDeviceList> self(this);
+    std::thread([self]() {
+        QList<USBDevice> devices;
+        QString error;
+        const bool ok = macListDevices(devices, error);
+        // Back to the main thread; self is only dereferenced there
+        if (QCoreApplication *app = QCoreApplication::instance()) {
+            QMetaObject::invokeMethod(app, [self, ok, devices, error]() {
+                if (self) {
+                    self->macListFinished(ok, devices, error);
+                }
+            }, Qt::QueuedConnection);
+        }
+    }).detach();
 #endif
 #ifdef WIN32
 
@@ -219,3 +270,83 @@ QList<USBDevice> UsbDeviceList::getDevices()
 {
     return m_devices;
 }
+
+#ifdef Q_OS_MACOS
+// Runs in a worker thread: only the USB service and local data, nothing of the UsbDeviceList.
+static bool macListDevices(QList<USBDevice> &devices, QString &error_out) {
+    // Hubs cannot be shared and are left out; what the service policy denies (HID boot keyboards/mice, network
+    // adapters, internal devices, mounted storage) is kept but flagged.
+    QList<QvdUsbipdClient::Device> found;
+    QString error;
+    bool listed;
+    {
+        QvdUsbipdClient client;
+        listed = client.list(found, &error);
+    }
+    // "enabled" but unreachable: launchd does not start the service (EX_CONFIG, "needs LWCR update", seen after the
+    // signature of the app changed). Nothing is done here: unregister + register did not fix it and, with a
+    // Developer ID signature, threw away the user's approval (asked again on every USB replug). The window says so
+    // and suggests restarting the Mac.
+    if (!listed) {
+        qWarning() << "Failed to get the USB device list from the USB service:" << error;
+        error_out = error;
+        return false;
+    }
+    for (const auto &d : found) {
+        if (!d.exportable) {
+            continue;
+        }
+        const int dash = d.busid.indexOf('-');
+        USBDevice dev;
+        dev.setBusnum(d.busid.left(dash));
+        dev.setDevpath(d.busid.mid(dash + 1));
+        dev.setVendorId(d.vid);
+        dev.setProductId(d.pid);
+        dev.setDeviceClass(static_cast<USBDevice::DeviceClass>(d.deviceClass));
+        dev.setManufacturer(d.manufacturer);
+        dev.setProduct(d.product.isEmpty() ? d.description : d.product);
+        dev.setSerial(d.serial);
+        dev.setHardwareId(QString::asprintf("%04x:%04x @ %s", d.vid, d.pid, qPrintable(d.busid)));
+        if (!d.allowed) {
+            if (d.reason == QLatin1String(QVD_USBIPD_REASON_HID_BOOT)) {
+                dev.setDenyReason(USBDevice::DenyReason::KeyboardOrMouse);
+            } else if (d.reason == QLatin1String(QVD_USBIPD_REASON_NETWORK)) {
+                dev.setDenyReason(USBDevice::DenyReason::NetworkAdapter);
+            } else if (d.reason == QLatin1String(QVD_USBIPD_REASON_INTERNAL)) {
+                dev.setDenyReason(USBDevice::DenyReason::Internal);
+            } else if (d.reason == QLatin1String(QVD_USBIPD_REASON_MOUNTED)) {
+                dev.setDenyReason(USBDevice::DenyReason::MountedVolumes);
+            } else {
+                dev.setDenyReason(USBDevice::DenyReason::Other);
+            }
+        }
+        devices.append(dev);
+    }
+    return true;
+}
+
+void UsbDeviceList::refreshBlocking() {
+    QList<USBDevice> devices;
+    QString error;
+    const bool ok = QvdUsbService::status() == QvdUsbService::Status::Enabled && macListDevices(devices, error);
+    m_devices = devices;
+    m_error = error;
+    if (!ok) {
+        qWarning() << "USB device list (blocking) failed:" << error;
+    }
+}
+
+void UsbDeviceList::macListFinished(bool ok, const QList<USBDevice> &devices, const QString &error) {
+    m_mac_listing = false;
+    m_devices = devices;
+    m_error = error;
+    if (ok) {
+        qInfo() << "Device list done:" << m_devices.size() << "devices from the USB service";
+    }
+    emit updated(ok);
+    if (m_mac_list_again) {
+        m_mac_list_again = false;
+        refresh();
+    }
+}
+#endif

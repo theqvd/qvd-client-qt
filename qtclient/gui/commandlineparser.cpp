@@ -29,6 +29,8 @@ const QString OPT_PING = "ping";
 const QString OPT_AUTHENTICATE_USER = "authenticate-user";
 const QString OPT_LIST_APPLICATIONS = "list-applications";
 const QString OPT_CREATE_AUTH_TOKEN = "create-auth-token";
+const QString OPT_REGISTER_USB_SERVICE = "register-usb-service";
+const QString OPT_UNREGISTER_USB_SERVICE = "unregister-usb-service";
 }  // namespace
 
 CommandLineParser::CommandLineParser() {
@@ -99,6 +101,17 @@ CommandLineParser::CommandLineParser() {
     QCommandLineOption createAuthTokenOpt(OPT_CREATE_AUTH_TOKEN, "Creates an authentication token for the user (requires --username, --password, --host)");
     m_qparser.addOption(createAuthTokenOpt);
 
+#ifdef Q_OS_MACOS
+    // USB service qvd-usbipd (#141): registered with SMAppService. The client
+    // registers it when USB redirection is enabled; these are for scripts
+    // (the Homebrew cask unregisters it before removing the app).
+    addOption(OPT_REGISTER_USB_SERVICE,
+              _t("Register the USB redirection service and exit (it still has to be allowed in System Settings > "
+                 "General > Login Items)"));
+    addOption(OPT_UNREGISTER_USB_SERVICE,
+              _t("Unregister the USB redirection service and exit (run it before removing the application)"));
+#endif
+
     m_qparser.addHelpOption();
     m_qparser.addVersionOption();
 }
@@ -127,6 +140,13 @@ CommandLineParser::Result CommandLineParser::parse(
 
     if (m_qparser.isSet("help-all"))
         return Result::CommandLineHelpAllRequested;
+
+#ifdef Q_OS_MACOS
+    if (m_qparser.isSet(OPT_REGISTER_USB_SERVICE))
+        return Result::CommandLineRegisterUsbService;
+    if (m_qparser.isSet(OPT_UNREGISTER_USB_SERVICE))
+        return Result::CommandLineUnregisterUsbService;
+#endif
 
     if (m_qparser.isSet(OPT_EXPERIMENTAL)) {
         qDebug() << "Experimental features enabled";

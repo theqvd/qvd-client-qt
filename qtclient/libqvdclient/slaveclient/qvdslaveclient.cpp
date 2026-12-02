@@ -126,11 +126,11 @@ void QVDSlaveClient::shareUsbWithVM(const USBDevice &device) {
     runCommand();
 }
 
-void QVDSlaveClient::shareUsbBusIdWithVM(const QString &busid) {
+void QVDSlaveClient::shareUsbBusIdWithVM(const QString &busid, const QString &expectedVidPid) {
     if (m_command != nullptr) {
         throw BusyException();
     }
-    m_command = new ShareUSBDevice(busid);
+    m_command = new ShareUSBDevice(busid, expectedVidPid);
     setupSignals(m_command);
     runCommand();
 }

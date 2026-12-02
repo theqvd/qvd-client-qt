@@ -154,6 +154,17 @@ class LIBQVDCLIENT_EXPORT USBDevice {
      */
     void setProblemCode(quint32 code) { m_problem_code = code; }
 
+    /// Why the USB service refuses to share the device (macOS: policy of qvd-usbipd). None: it can be shared.
+    enum class DenyReason { None, KeyboardOrMouse, NetworkAdapter, Internal, MountedVolumes, Other };
+
+    /**
+     * @brief denyReason
+     * @note macOS only. The qvd-usbipd service policy denies sharing it (the GUI disables its checkbox).
+     */
+    DenyReason denyReason() const { return m_deny_reason; }
+    void setDenyReason(DenyReason r) { m_deny_reason = r; }
+    bool denied() const { return m_deny_reason != DenyReason::None; }
+
    private:
     QString m_manufacturer;
     QString m_product;
@@ -165,6 +176,7 @@ class LIBQVDCLIENT_EXPORT USBDevice {
     QUuid m_persisted_guid;
     QString m_hardware_id;
     quint32 m_problem_code = 0;
+    DenyReason m_deny_reason = DenyReason::None;
 
     QString m_busnum;
     QString m_devpath;

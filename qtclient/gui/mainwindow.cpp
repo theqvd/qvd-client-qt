@@ -44,6 +44,67 @@ const int MAIN_WINDOW_HEIGHT = 544;
 #include "usbip/usbdevicelist.h"
 #include "versioninfo.h"
 
+#ifdef Q_OS_MACOS
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPainterPath>
+#include <QProxyStyle>
+#include <QPushButton>
+#include <QStyleOption>
+
+#include "usbip/macos/qvdusbservice.h"
+
+namespace {
+// Fusion (the native macOS style of Qt 5.15 only paints the check box of the first row) with the check box of the
+// table drawn by hand: Fusion's own indicator is almost the colour of the background in dark mode. Border, fill and
+// mark come from the palette (Text, Base, Highlight), so it has contrast in light and dark.
+class UsbTableStyle : public QProxyStyle {
+   public:
+    UsbTableStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion"))) {}
+
+    void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter,
+                       const QWidget *widget) const override {
+        if (element != PE_IndicatorItemViewItemCheck) {
+            QProxyStyle::drawPrimitive(element, option, painter, widget);
+            return;
+        }
+        const QPalette &pal = option->palette;
+        const bool on = option->state & State_On;
+        const bool partial = option->state & State_NoChange;
+        const bool enabled = option->state & State_Enabled;
+        const qreal side = qMin(option->rect.width(), option->rect.height()) - 2;
+        const QRectF box(option->rect.center().x() - side / 2.0 + 0.5, option->rect.center().y() - side / 2.0 + 0.5,
+                         side, side);
+        QColor border = pal.color(QPalette::Text);
+        border.setAlphaF(enabled ? 0.75 : 0.35);
+        const QColor fill = on || partial ? pal.color(QPalette::Highlight) : pal.color(QPalette::Base);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        painter->setPen(QPen(border, 1.5));
+        painter->setBrush(fill);
+        painter->drawRoundedRect(box, 3, 3);
+        if (on || partial) {
+            QPen mark(pal.color(QPalette::HighlightedText), qMax<qreal>(1.6, side / 8.0), Qt::SolidLine, Qt::RoundCap,
+                      Qt::RoundJoin);
+            painter->setPen(mark);
+            painter->setBrush(Qt::NoBrush);
+            if (partial) {
+                painter->drawLine(QPointF(box.left() + side * 0.28, box.center().y()),
+                                  QPointF(box.right() - side * 0.28, box.center().y()));
+            } else {
+                QPainterPath tick;
+                tick.moveTo(box.left() + side * 0.24, box.top() + side * 0.54);
+                tick.lineTo(box.left() + side * 0.43, box.top() + side * 0.72);
+                tick.lineTo(box.left() + side * 0.77, box.top() + side * 0.30);
+                painter->drawPath(tick);
+            }
+        }
+        painter->restore();
+    }
+};
+}  // namespace
+#endif
+
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent),
                                           ui(new Ui::MainWindow) {
     m_client = new QVDClient(this);
@@ -100,7 +161,20 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent),
 
     ui->sharedDevicesList->setModel(&m_usb_device_model);
     ui->sharedDevicesList->setSelectionMode(QAbstractItemView::SingleSelection);
-    ui->sharedDevicesList->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    ui->sharedDevicesList->verticalHeader()->setVisible(false);  // no row numbers (they showed as stray marks)
+#ifdef Q_OS_MACOS
+    // The native macOS style (Qt 5.15) only paints the check box of the first row in a table: Fusion with its own
+    // check box (visible in dark mode too)
+    auto *tableStyle = new UsbTableStyle;
+    tableStyle->setParent(ui->sharedDevicesList);
+    ui->sharedDevicesList->setStyle(tableStyle);
+#endif
+    // Columns fit their contents; Product takes the spare width (and the table scrolls if even that is not enough).
+    // Every cell has a tooltip with its full text.
+    ui->sharedDevicesList->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    ui->sharedDevicesList->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    ui->sharedDevicesList->horizontalHeader()->setStretchLastSection(false);
+    ui->sharedDevicesList->setTextElideMode(Qt::ElideRight);
 
     m_usb_device_model.setDeviceList(&m_device_list);
     // Connect AFTER setDeviceList so USBDeviceListModel::deviceListUpdated
@@ -114,13 +188,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent),
     ui->mainTabWidget->setCurrentWidget(ui->connectTab);
     ui->sharedResourcesTabWidget->setCurrentWidget(ui->SharedFolders);
 #ifdef Q_OS_MACX
-    // No USBIP on Mac currently
+    // USB on macOS (#141) only when the app carries the qvd-usbipd service
+    // (QVD_ENABLE_USB_MACOS=1) and macOS can run it (13.3 or later)
+    if (QvdUsbService::isAvailable()) {
+        setupMacUsbService();
+    } else {
+    qInfo() << "USB redirection not offered:" << QvdUsbService::statusName(QvdUsbService::status());
     ui->USBRedirection->setVisible(false);
     ui->enableUSBRedirectionCheck->setChecked(false);
     ui->enableUSBAutoReattachCheck->setChecked(false);
 
     int usb_redir_index = ui->sharedResourcesTabWidget->indexOf(ui->USBRedirection);
     ui->sharedResourcesTabWidget->removeTab(usb_redir_index);
+    }
 #elif !QVD_ENABLE_USBIP
     // "sin USBIP" build (#122): there is no helper/service behind this tab at
     // all, so don't show a panel that looks functional but silently fails
@@ -138,6 +218,31 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent),
 
     updateVersionInfo();
     loadSettings();
+#ifdef Q_OS_MACOS
+    if (m_usb_service_box != nullptr) {
+        // USB already enabled in the settings: the user opted in before, make
+        // sure the service is registered (e.g. after an upgrade unregistered it)
+        if (ui->enableUSBRedirectionCheck->isChecked()) {
+            macUsbServiceActivate();
+        } else {
+            macUsbServiceUpdateUi();
+        }
+        connect(ui->enableUSBRedirectionCheck, &QCheckBox::toggled, this, [this](bool checked) {
+            if (checked) {
+                m_usb_service_retried = false;
+                macUsbServiceActivate();
+            } else {
+                macUsbServiceUpdateUi();
+            }
+        });
+    }
+#endif
+
+    // Return in the user, password or second factor field connects, like the Connect button (click() does nothing
+    // while the button is disabled, e.g. during a connection)
+    for (QLineEdit *edit : {ui->lineEdit_username, ui->lineEdit_password, ui->lineEdit_second_factor}) {
+        connect(edit, &QLineEdit::returnPressed, ui->connectButton, &QPushButton::click);
+    }
 
     // Set default object focus
     ui->lineEdit_username->setFocus();
@@ -276,7 +381,13 @@ void MainWindow::connectToVM() {
     m_params->setConnectionSpeed(speed);
     m_params->setUsb_forwarding(ui->enableUSBRedirectionCheck->isChecked());
     m_params->setUsbReattachEnable(ui->enableUSBAutoReattachCheck->isChecked());
+#ifdef Q_OS_MACOS
+    // The saved selection may still be waiting for the device list (asked in a worker thread): QVDClient resolves
+    // these vid:pid[@serial] at session start
+    m_params->setSharedUsbDevices(m_usb_device_model.getSelectedDevices() + m_deferred_usb_selection);
+#else
     m_params->setSharedUsbDevices(m_usb_device_model.getSelectedDevices());
+#endif
     m_params->setAudio(ui->enableAudioCheck->isChecked());
     m_params->setMicrophone(ui->enableMicrophoneCheck->isChecked());
     m_params->setTimezone(getTimeZone());
@@ -668,6 +779,9 @@ void MainWindow::saveSettings() {
             // stay remembered even if the app happens to close while it's
             // unplugged (see issue #34).
             QList<USBDevice> selectedDevices = this->m_usb_device_model.getDesiredSelection();
+            // The saved selection that is still waiting for the device list (on macOS the USB service may not be
+            // allowed yet): without this, closing the window would forget it
+            selectedDevices += m_deferred_usb_selection;
             QStringList serialized;
             for (const USBDevice &dev : selectedDevices) {
                 QString s = dev.serialize();
@@ -733,7 +847,7 @@ void MainWindow::loadSettings() {
         } else if (key == QVDConnectionParameters::KEY_SECOND_FACTOR) {
             ui->lineEdit_second_factor->setText(settings.value(key).toString());
         } else if (key == QVDConnectionParameters::KEY_CONNECTION_SPEED) {
-            QVariant speedVal = settings.value(key, QVDConnectionParameters::ADSL);
+            QVariant speedVal = settings.value(key, QVDConnectionParameters::WAN);
             for (int i = 0; i < ui->connectionTypeComboBox->count(); i++) {
                 if (ui->connectionTypeComboBox->itemData(i) == speedVal) {
                     ui->connectionTypeComboBox->setCurrentIndex(i);
@@ -989,7 +1103,106 @@ void MainWindow::on_enableTwoFactorAuthCheck_toggled(bool checked) {
     ui->lineEdit_second_factor->setVisible(checked);
 }
 
+#ifdef Q_OS_MACOS
+void MainWindow::setupMacUsbService() {
+    m_usb_service_box = new QWidget(ui->USBRedirection);
+    auto *layout = new QHBoxLayout(m_usb_service_box);
+    layout->setContentsMargins(0, 0, 0, 0);
+    m_usb_service_label = new QLabel(m_usb_service_box);
+    m_usb_service_label->setWordWrap(true);
+    m_usb_service_button = new QPushButton(m_usb_service_box);
+    layout->addWidget(m_usb_service_label, 1);
+    layout->addWidget(m_usb_service_button);
+    ui->verticalLayout_9->insertWidget(1, m_usb_service_box);
+    connect(m_usb_service_button, &QPushButton::clicked, this, [this]() {
+        if (QvdUsbService::status() == QvdUsbService::Status::RequiresApproval || m_usb_service_unresponsive) {
+            QvdUsbService::openSystemSettings();
+        } else {
+            m_usb_service_retried = false;
+            macUsbServiceActivate();
+        }
+    });
+    // Back from System Settings: pick up the approval
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive && m_usb_service_box != nullptr) {
+            macUsbServiceUpdateUi();
+            if (m_usb_service_unresponsive && QvdUsbService::status() == QvdUsbService::Status::Enabled) {
+                m_device_list.refresh();  // maybe approved meanwhile
+            }
+        }
+    });
+    m_usb_service_was_enabled = QvdUsbService::status() == QvdUsbService::Status::Enabled;  // first list already asked
+    qInfo() << "USB redirection offered (USB service" << QvdUsbService::statusName(QvdUsbService::status()) << ")";
+}
+
+void MainWindow::macUsbServiceActivate() {
+    QString error;
+    const auto status = QvdUsbService::registerService(&error);
+    if ((status == QvdUsbService::Status::NotRegistered || status == QvdUsbService::Status::NotFound) &&
+        !m_usb_service_retried) {
+        // Registering right after an unregister fails for a few seconds: retry once
+        m_usb_service_retried = true;
+        m_usb_service_label->setText(tr("Enabling the QVD USB service..."));
+        m_usb_service_button->setVisible(false);
+        QTimer::singleShot(3000, this, &MainWindow::macUsbServiceActivate);
+        return;
+    }
+    macUsbServiceUpdateUi(status == QvdUsbService::Status::Enabled ||
+                                  status == QvdUsbService::Status::RequiresApproval
+                              ? QString()
+                              : error);
+}
+
+void MainWindow::macUsbServiceUpdateUi(const QString &error) {
+    const auto status = QvdUsbService::status();
+    m_usb_service_button->setVisible(true);
+    switch (status) {
+        case QvdUsbService::Status::Enabled:
+            if (m_usb_service_unresponsive) {
+                // macOS says "enabled" but launchd does not start it (seen after the app signature changed): a
+                // restart makes launchd read the service again; System Settings shows whether it is still allowed
+                m_usb_service_label->setText(
+                    tr("The QVD USB service does not respond. Restart the Mac; if it still does not respond, check "
+                       "that \"%1\" is allowed in System Settings > General > Login Items.")
+                        .arg(QStringLiteral("QVD_Client")));
+                m_usb_service_button->setText(tr("Open System Settings"));
+                break;
+            }
+            m_usb_service_label->setText(tr("QVD USB service ready."));
+            m_usb_service_button->setVisible(false);
+            break;
+        case QvdUsbService::Status::RequiresApproval:
+            m_usb_service_label->setText(
+                tr("macOS needs your permission to run the QVD USB service: allow \"%1\" in System Settings > "
+                   "General > Login Items.")
+                    .arg(QStringLiteral("QVD_Client")));
+            m_usb_service_button->setText(tr("Open System Settings"));
+            break;
+        default:
+            if (!error.isEmpty()) {
+                m_usb_service_label->setText(tr("The QVD USB service could not be enabled: %1").arg(error));
+            } else {
+                m_usb_service_label->setText(tr("USB redirection needs the QVD USB service, which is enabled "
+                                                "together with USB redirection."));
+            }
+            m_usb_service_button->setText(tr("Enable service"));
+            break;
+    }
+    const bool enabled = status == QvdUsbService::Status::Enabled;
+    if (enabled && !m_usb_service_was_enabled) {
+        m_device_list.refresh();
+    }
+    m_usb_service_was_enabled = enabled;
+}
+#endif
+
 void MainWindow::usbDeviceListUpdated(bool success) {
+#ifdef Q_OS_MACOS
+    if (m_usb_service_box != nullptr) {
+        m_usb_service_unresponsive = !success && QvdUsbService::status() == QvdUsbService::Status::Enabled;
+        macUsbServiceUpdateUi(success ? QString() : m_device_list.errorString());
+    }
+#endif
     if (!success) {
         qWarning() << "USB device list update reported failure";
         return;
