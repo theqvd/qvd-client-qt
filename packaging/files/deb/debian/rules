@@ -3,6 +3,8 @@
 # output every command that modifies files on the build system.
 export DH_VERBOSE = 1
 
+# Allow passing extra CMake flags, e.g. -DQVD_VERSION_SUFFIX=+name
+QVD_CMAKE_EXTRA_FLAGS ?=
 
 # see FEATURE AREAS in dpkg-buildflags(1)
 #export DEB_BUILD_MAINT_OPTIONS = hardening=+all
@@ -18,13 +20,30 @@ export QT_SELECT=qt5
 %:
 	dh $@
 
-override_dh_auto_install:
-	make install_files PREFIX=/usr DESTDIR=debian/tmp LIBDIR=lib/$(DEB_HOST_MULTIARCH)
 
-# dh_make generated override targets
-# This is example for Cmake (See https://bugs.debian.org/641051 )
-#override_dh_auto_configure:
-#	dh_auto_configure -- #	-DCMAKE_LIBRARY_PATH=$(DEB_HOST_MULTIARCH)
+# Pass extra CMake flags to dh_auto_configure if set
+override_dh_auto_configure:
+	dh_auto_configure -- -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib/$(DEB_HOST_MULTIARCH) $(QVD_CMAKE_EXTRA_FLAGS)
+
+# Build the vendored OpenSSH sftp-server (see vendor/openssh/README.md)
+# in addition to the regular CMake build, and install it plus its AppArmor
+# confinement profile.
+OPENSSH_VERSION = 10.4p1
+
+override_dh_auto_build:
+	dh_auto_build
+	vendor/openssh/build-sftp-server.sh \
+		vendor/openssh/openssh-$(OPENSSH_VERSION).tar.gz \
+		$(CURDIR)/vendor-sftp-build
+
+override_dh_auto_install:
+	dh_auto_install
+	install -D -m 0755 $(CURDIR)/vendor-sftp-build/openssh-$(OPENSSH_VERSION)/sftp-server \
+		debian/tmp/usr/lib/qvd/bin/sftp-server
+	install -D -m 0644 vendor/security/apparmor/qvd-sftp-server \
+		debian/tmp/etc/apparmor.d/qvd-sftp-server
+	install -D -m 0644 vendor/security/apparmor/tunables/qvd-sftp-server \
+		debian/tmp/etc/apparmor.d/tunables/qvd-sftp-server
 
 binary-arch: build install
 	dh_installmenu

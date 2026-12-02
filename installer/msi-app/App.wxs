@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  MSI de la app completa qvd-client-qt, variante "sin USBIP" (#122/#131).
+
+  Empaqueta el mismo staging que genera installer/build.ps1 para
+  ENABLE_USBIP=OFF (QVD_Client.exe + DLLs + windeployqt + pulseaudio +
+  vcxsrv + nx + translations), SIN qvdusbhelper.exe ni nada de
+  usbipd-win — ver installer/msi-app/build-stage-nousbip.ps1.
+
+  Package Scope="perUser": instalación 100% sin privilegios de
+  administrador. Como esta variante no lleva ningún servicio Windows
+  privilegiado, no hay ninguna razón técnica para pedir elevación — a
+  diferencia del MSI de #119 (QvdUsbHelper, LocalSystem, per-machine por
+  necesidad).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="QVD Client"
+           Manufacturer="Qindel Group"
+           Version="$(var.QvdClientVersion)"
+           UpgradeCode="6a1f2b3c-6f2f-4b8e-9b3d-9b0f6b6e6a22"
+           Language="1033"
+           Codepage="1252"
+           Scope="perUser"
+           InstallerVersion="500">
+
+    <SummaryInformation Description="QVD Client (sin USBIP, instalación per-user)" />
+    <MajorUpgrade DowngradeErrorMessage="Ya hay instalada una versión más reciente de QVD Client." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!--
+      %LocalAppData%\Programs\QVDProject\QVD Client — mismo patrón que
+      otras apps per-user sin instalador elevado (VS Code, etc.). Con
+      Scope="perUser" WiX resuelve LocalAppDataFolder al perfil del
+      usuario que ejecuta el instalador, sin tocar Program Files.
+    -->
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="AppDataProgramsFolder" Name="Programs">
+        <Directory Id="QINDELDIR" Name="QVDProject">
+          <Directory Id="INSTALLFOLDER" Name="QVD Client" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppProgramMenuFolder" Name="QVD Client" />
+    </StandardDirectory>
+
+    <!-- Accesos directos + limpieza del menú Inicio al desinstalar. -->
+    <DirectoryRef Id="AppProgramMenuFolder">
+      <Component Id="ApplicationShortcut" Guid="6a1f2b3c-0001-4b8e-9b3d-9b0f6b6e6a22">
+        <Shortcut Id="QvdClientStartMenuShortcut"
+                  Name="QVD Client"
+                  Description="Cliente QVD (sin USBIP)"
+                  Target="[INSTALLFOLDER]QVD_Client.exe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveAppProgramMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKCU"
+                        Key="Software\QVDProject\QVD Client"
+                        Name="installed"
+                        Type="integer"
+                        Value="1"
+                        KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <!--
+      Defensa en profundidad: reglas del Firewall de Windows que bloquean
+      conexiones ENTRANTES a vcxsrv.exe y nxproxy.exe (el cliente solo los usa
+      en 127.0.0.1, que el Firewall no filtra). Crear reglas exige privilegios:
+      solo se crean si el MSI se instala elevado (Privileged, p. ej. desde la
+      herramienta de despliegue); una instalación per-user sin privilegios
+      sigue funcionando igual, sin reglas. Se retiran al desinstalar.
+    -->
+    <SetProperty Id="QvdFwClean" Sequence="execute" Before="QvdFwClean"
+                 Value="&quot;[System64Folder]netsh.exe&quot; advfirewall firewall delete rule name=&quot;QVD Client (bloqueo entrante)&quot;" />
+    <SetProperty Id="QvdFwVcxsrv" Sequence="execute" Before="QvdFwVcxsrv"
+                 Value="&quot;[System64Folder]netsh.exe&quot; advfirewall firewall add rule name=&quot;QVD Client (bloqueo entrante)&quot; dir=in action=block enable=yes profile=any program=&quot;[INSTALLFOLDER]vcxsrv\vcxsrv.exe&quot;" />
+    <SetProperty Id="QvdFwNxproxy" Sequence="execute" Before="QvdFwNxproxy"
+                 Value="&quot;[System64Folder]netsh.exe&quot; advfirewall firewall add rule name=&quot;QVD Client (bloqueo entrante)&quot; dir=in action=block enable=yes profile=any program=&quot;[INSTALLFOLDER]bin\nxproxy.exe&quot;" />
+    <CustomAction Id="QvdFwClean" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="QvdFwVcxsrv" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="QvdFwNxproxy" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="QvdFwClean" Before="InstallFiles" Condition="Privileged" />
+      <Custom Action="QvdFwVcxsrv" After="InstallFiles" Condition="Privileged AND NOT (REMOVE=&quot;ALL&quot;)" />
+      <Custom Action="QvdFwNxproxy" After="QvdFwVcxsrv" Condition="Privileged AND NOT (REMOVE=&quot;ALL&quot;)" />
+    </InstallExecuteSequence>
+
+    <Feature Id="Main" Title="QVD Client" Level="1">
+      <ComponentGroupRef Id="StagedFiles" />
+      <ComponentRef Id="ApplicationShortcut" />
+    </Feature>
+
+  </Package>
+</Wix>

@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  MSI de la app completa qvd-client-qt, variante "con USBIP" (#131 hermano,
+  falta original: "no existe ningún .msi que empaquete la app completa con
+  USBIP", ver comentario en #131).
+
+  Empaqueta el staging que genera stage-usbip.ps1 (ENABLE_USBIP=ON:
+  QVD_Client.exe + DLLs + windeployqt + pulseaudio + vcxsrv + nx +
+  translations). NO incluye qvdusbhelper.exe ni instala ningún servicio —
+  eso lo entrega installer/msi/make-msi.ps1 (#119), que hay que instalar
+  aparte, una vez, per-machine, con elevación.
+
+  Package Scope="perUser": igual que App.wxs (#131), esta MSI en sí no
+  necesita privilegios de administrador — la única pieza que sí los
+  necesita es el servicio de #119, ya resuelto por separado.
+
+  UpgradeCode distinto del de App.wxs (#131) a propósito: son productos
+  MSI distintos (uno funciona sin el servicio de #119, el otro lo
+  necesita), no dos versiones del mismo paquete.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="QVD Client (USBIP)"
+           Manufacturer="Qindel Group"
+           Version="$(var.QvdClientVersion)"
+           UpgradeCode="6a1f2b3c-6f2f-4b8e-9b3d-9b0f6b6e6a23"
+           Language="1033"
+           Codepage="1252"
+           Scope="perUser"
+           InstallerVersion="500">
+
+    <SummaryInformation Description="QVD Client (con USBIP, instalación per-user — requiere instalar antes el servicio QvdUsbHelper de forma separada)" />
+    <MajorUpgrade DowngradeErrorMessage="Ya hay instalada una versión más reciente de QVD Client." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!--
+      %LocalAppData%\Programs\QVDProject\QVD Client — mismo patrón que
+      App.wxs (#131). Con Scope="perUser" WiX resuelve LocalAppDataFolder
+      al perfil del usuario que ejecuta el instalador, sin tocar Program
+      Files.
+    -->
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="AppDataProgramsFolder" Name="Programs">
+        <Directory Id="QINDELDIR" Name="QVDProject">
+          <!--
+            Carpeta propia ("QVD Client USBIP", no "QVD Client") a propósito:
+            confirmado con una prueba ciega real que compartir INSTALLFOLDER
+            con App.wxs (#131, misma ruta) corrompe el registro de Windows
+            Installer - ambos productos MSI reclaman los mismos ficheros y
+            la desinstalación de uno deja huérfanos los del otro.
+          -->
+          <Directory Id="INSTALLFOLDER" Name="QVD Client USBIP" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppProgramMenuFolder" Name="QVD Client (USBIP)" />
+    </StandardDirectory>
+
+    <!-- Accesos directos + limpieza del menú Inicio al desinstalar. -->
+    <DirectoryRef Id="AppProgramMenuFolder">
+      <Component Id="ApplicationShortcut" Guid="6a1f2b3c-0001-4b8e-9b3d-9b0f6b6e6a23">
+        <Shortcut Id="QvdClientStartMenuShortcut"
+                  Name="QVD Client (USBIP)"
+                  Description="Cliente QVD (con USBIP)"
+                  Target="[INSTALLFOLDER]QVD_Client.exe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveAppProgramMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKCU"
+                        Key="Software\QVDProject\QVD Client USBIP"
+                        Name="installed"
+                        Type="integer"
+                        Value="1"
+                        KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <!--
+      Defensa en profundidad: reglas del Firewall de Windows que bloquean
+      conexiones ENTRANTES a vcxsrv.exe y nxproxy.exe (el cliente solo los usa
+      en 127.0.0.1, que el Firewall no filtra). Crear reglas exige privilegios:
+      solo se crean si el MSI se instala elevado (Privileged, p. ej. desde la
+      herramienta de despliegue); una instalación per-user sin privilegios
+      sigue funcionando igual, sin reglas. Se retiran al desinstalar. Nombre de regla propio para no
+      borrar las de la variante sin USB si conviven.
+    -->
+    <SetProperty Id="QvdFwClean" Sequence="execute" Before="QvdFwClean"
+                 Value="&quot;[System64Folder]netsh.exe&quot; advfirewall firewall delete rule name=&quot;QVD Client USBIP (bloqueo entrante)&quot;" />
+    <SetProperty Id="QvdFwVcxsrv" Sequence="execute" Before="QvdFwVcxsrv"
+                 Value="&quot;[System64Folder]netsh.exe&quot; advfirewall firewall add rule name=&quot;QVD Client USBIP (bloqueo entrante)&quot; dir=in action=block enable=yes profile=any program=&quot;[INSTALLFOLDER]vcxsrv\vcxsrv.exe&quot;" />
+    <SetProperty Id="QvdFwNxproxy" Sequence="execute" Before="QvdFwNxproxy"
+                 Value="&quot;[System64Folder]netsh.exe&quot; advfirewall firewall add rule name=&quot;QVD Client USBIP (bloqueo entrante)&quot; dir=in action=block enable=yes profile=any program=&quot;[INSTALLFOLDER]bin\nxproxy.exe&quot;" />
+    <CustomAction Id="QvdFwClean" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="QvdFwVcxsrv" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="QvdFwNxproxy" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="QvdFwClean" Before="InstallFiles" Condition="Privileged" />
+      <Custom Action="QvdFwVcxsrv" After="InstallFiles" Condition="Privileged AND NOT (REMOVE=&quot;ALL&quot;)" />
+      <Custom Action="QvdFwNxproxy" After="QvdFwVcxsrv" Condition="Privileged AND NOT (REMOVE=&quot;ALL&quot;)" />
+    </InstallExecuteSequence>
+
+    <Feature Id="Main" Title="QVD Client (USBIP)" Level="1">
+      <ComponentGroupRef Id="StagedFiles" />
+      <ComponentRef Id="ApplicationShortcut" />
+    </Feature>
+
+  </Package>
+</Wix>

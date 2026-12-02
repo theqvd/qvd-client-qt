@@ -20,8 +20,30 @@
 .DS_Store
 build
 build-*
-doc/
+debug/
 installer/config/config.xml
 installer/packages/com.qindel.qvd/data/
 installer/packages/com.qindel.qvd/meta/package.xml
 nohup.out
+# CMake in-source build output (never commit it)
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CPackConfig.cmake
+CPackSourceConfig.cmake
+qtclient/gui/Makefile
+# RPM signing key: it comes from QVD_SIGNING_KEY_FILE (packaging/signing_args), never from the tree
+qvd-secret.gpg
+#  ignore gdb files
+.gdb_history
+gdb.txt
+# Ignore intellij idea files
+qvd-client-qt.iml
+.idea/
+# Ignore visual studio code files
+.vscode/
+# Ignore build directories
+qtclient/build/
+qtclient/debug/
+# Ignore TODO
+TODO.md

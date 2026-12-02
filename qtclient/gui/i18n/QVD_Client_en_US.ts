@@ -6,7 +6,7 @@
     <message>
         <location filename="../connectionstatistics.ui" line="+14"/>
         <source>Dialog</source>
-        <translation></translation>
+        <translation>Dialog</translation>
     </message>
 </context>
 <context>
@@ -14,17 +14,17 @@
     <message>
         <location filename="../listdialog.ui" line="+14"/>
         <source>Select your VM</source>
-        <translation></translation>
+        <translation>Select your VM</translation>
     </message>
     <message>
         <location filename="../listdialog.cpp" line="+32"/>
         <source>Connect</source>
-        <translation></translation>
+        <translation>Connect</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Cancel</source>
-        <translation></translation>
+        <translation>Cancel</translation>
     </message>
 </context>
 <context>
@@ -35,227 +35,253 @@
         <location line="+123"/>
         <location line="+45"/>
         <source>QVD</source>
-        <translation></translation>
+        <translation>QVD</translation>
     </message>
     <message>
-        <location line="+76"/>
-        <source>Second factor</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-65"/>
+        <location line="+11"/>
         <location line="+112"/>
         <source>Connect</source>
-        <translation type="unfinished"></translation>
+        <translation>Connect</translation>
     </message>
     <message>
-        <location line="-78"/>
-        <source>User name</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+14"/>
+        <location line="-64"/>
         <source>Password</source>
-        <translation type="unfinished"></translation>
+        <translation>Password</translation>
+    </message>
+    <message>
+        <source>Second Factor</source>
+        <translation>Second Factor</translation>
     </message>
     <message>
         <location line="+50"/>
         <source>Remember password</source>
-        <translation type="unfinished"></translation>
+        <translation>Remember password</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Restart session</source>
-        <translation type="unfinished"></translation>
+        <translation>Restart session</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-40"/>
+        <source>Second factor</source>
+        <translation>Second factor</translation>
+    </message>
+    <message>
+        <location line="-31"/>
+        <source>User name</source>
+        <translation>User name</translation>
+    </message>
+    <message>
+        <location line="+81"/>
         <source>Return</source>
-        <translation type="unfinished"></translation>
+        <translation>Return</translation>
     </message>
     <message>
         <location line="+49"/>
         <source>Cancel the connection attempt</source>
-        <translation type="unfinished"></translation>
+        <translation>Cancel the connection attempt</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Cancel</source>
-        <translation type="unfinished"></translation>
+        <translation>Cancel</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>Settings</source>
-        <translation></translation>
+        <translation>Settings</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>Options</source>
-        <translation></translation>
+        <translation>Options</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Two factor authentication</source>
-        <translation type="unfinished"></translation>
+        <translation>Two factor authentication</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Enable audio</source>
-        <translation></translation>
+        <translation>Enable audio</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Enable microphone</source>
-        <translation></translation>
+        <translation>Enable microphone</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Enable printing</source>
-        <translation></translation>
+        <translation>Enable printing</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Full screen</source>
-        <translation></translation>
+        <translation>Full screen</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Show bandwidth graph</source>
-        <translation></translation>
+        <translation>Show bandwidth graph</translation>
     </message>
     <message>
         <location line="+29"/>
         <source>Connectivity</source>
-        <translation></translation>
+        <translation>Connectivity</translation>
     </message>
     <message>
         <location line="+9"/>
         <source>Server</source>
-        <translation></translation>
+        <translation>Server</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>Connection type</source>
-        <translation></translation>
+        <translation>Connection type</translation>
     </message>
     <message>
         <location line="+39"/>
         <source>Shared Folders</source>
-        <translation></translation>
+        <translation>Shared Folders</translation>
     </message>
     <message>
         <location line="+16"/>
         <source>Enable shared folders</source>
-        <translation></translation>
+        <translation>Enable shared folders</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>Add</source>
-        <translation></translation>
+        <translation>Add</translation>
     </message>
     <message>
         <location line="+13"/>
         <source>Remove</source>
-        <translation></translation>
+        <translation>Remove</translation>
     </message>
     <message>
         <location line="+15"/>
         <source>Environment Variables</source>
-        <translation></translation>
+        <translation>Environment Variables</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>USB</source>
-        <translation></translation>
+        <translation>USB</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>Enable USB redirection</source>
-        <translation></translation>
+        <translation>Enable USB redirection</translation>
     </message>
     <message>
         <location line="+26"/>
         <source>Version</source>
-        <translation></translation>
+        <translation>Version</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>Release: (running from source code)
 Git commit: N/A
 Build: N/A</source>
-        <translation></translation>
+        <translation>Release: (running from source code)
+Git commit: N/A
+Build: N/A</translation>
     </message>
     <message>
         <location line="+18"/>
-        <source>&lt;a href=&quot;http://theqvd.com&quot;&gt;© 2021 Qindel Group&lt;/a&gt;</source>
-        <translation type="unfinished"></translation>
+        <source>&lt;a href=&quot;http://theqvd.com&quot;&gt;© 2025 Qindel Group&lt;/a&gt;</source>
+        <translation>&lt;a href=&quot;http://theqvd.com&quot;&gt;© 2025 Qindel Group&lt;/a&gt;</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="-168"/>
         <source>Server is not set.
 Please configure a server to connect to.</source>
-        <translation></translation>
+        <translation>Server is not set.
+Please configure a server to connect to.</translation>
+    </message>
+    <message>
+        <source>Failed to connect to QVD at %1:%2
+%3</source>
+        <translation>Failed to connect to QVD at %1:%2
+%3</translation>
     </message>
     <message>
         <location line="+153"/>
         <source>Bug: no error</source>
-        <translation></translation>
+        <translation>Bug: no error</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Authentication error</source>
-        <translation></translation>
+        <translation>Authentication error</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Protocol error</source>
-        <translation></translation>
+        <translation>Protocol error</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Internal error</source>
-        <translation></translation>
+        <translation>Internal error</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Timeout</source>
-        <translation></translation>
+        <translation>Timeout</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Error when starting the VM</source>
-        <translation></translation>
+        <translation>Error when starting the VM</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Server blocked</source>
-        <translation></translation>
+        <translation>Server blocked</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Server error</source>
-        <translation></translation>
+        <translation>Server error</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>X Server error</source>
-        <translation></translation>
+        <translation>X Server error</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Backend error</source>
-        <translation></translation>
+        <translation>Backend error</translation>
     </message>
     <message>
         <location line="+93"/>
         <source>Select a folder to share</source>
-        <translation></translation>
+        <translation>Select a folder to share</translation>
     </message>
     <message>
         <location line="+215"/>
         <source>Running from source
 </source>
-        <translation></translation>
+        <translation>Running from source
+</translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>Connecting…</translation>
+    </message>
+    <message>
+        <source>Starting the VM...</source>
+        <translation>Starting the VM…</translation>
+    </message>
+    <message>
+        <source>Opening the session...</source>
+        <translation>Opening the session…</translation>
     </message>
 </context>
 <context>
@@ -263,42 +289,117 @@ Please configure a server to connect to.</source>
     <message>
         <location filename="../sslerrordialog.ui" line="+14"/>
         <source>Dialog</source>
-        <translation></translation>
+        <translation>Dialog</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>Problems</source>
-        <translation></translation>
+        <translation>Problems</translation>
     </message>
     <message>
         <location line="+69"/>
         <source>Result of the certificate check</source>
-        <translation></translation>
+        <translation>Result of the certificate check</translation>
     </message>
     <message>
         <location line="+13"/>
         <source>Recommendations</source>
-        <translation></translation>
+        <translation>Recommendations</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Details</source>
-        <translation></translation>
+        <translation>Details</translation>
     </message>
     <message>
         <location filename="../sslerrordialog.cpp" line="+27"/>
         <source>Accept temporarily</source>
-        <translation></translation>
+        <translation>Accept temporarily</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Accept permanently</source>
-        <translation></translation>
+        <translation>Accept permanently</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Cancel</source>
-        <translation></translation>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Server certificate</source>
+        <translation>Server certificate</translation>
+    </message>
+    <message>
+        <source>Severity</source>
+        <translation>Severity</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>Error</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Medium</translation>
+    </message>
+    <message>
+        <source>The certificate is self-signed and untrusted</source>
+        <translation>The certificate is self-signed and untrusted</translation>
+    </message>
+    <message>
+        <source>The root certificate of the chain is self-signed and untrusted</source>
+        <translation>The root certificate of the chain is self-signed and untrusted</translation>
+    </message>
+    <message>
+        <source>The root CA certificate is not trusted for this purpose</source>
+        <translation>The root CA certificate is not trusted for this purpose</translation>
+    </message>
+    <message>
+        <source>The issuer certificate could not be found</source>
+        <translation>The issuer certificate could not be found</translation>
+    </message>
+    <message>
+        <source>No certificates could be verified</source>
+        <translation>No certificates could be verified</translation>
+    </message>
+    <message>
+        <source>The certificate has expired</source>
+        <translation>The certificate has expired</translation>
+    </message>
+    <message>
+        <source>The certificate is not yet valid</source>
+        <translation>The certificate is not yet valid</translation>
+    </message>
+    <message>
+        <source>The host name did not match any of the valid hosts for this certificate</source>
+        <translation>The host name did not match any of the valid hosts for this certificate</translation>
+    </message>
+    <message>
+        <source>The certificate has been revoked</source>
+        <translation>The certificate has been revoked</translation>
+    </message>
+    <message>
+        <source>The root CA certificate is marked to reject the specified purpose</source>
+        <translation>The root CA certificate is marked to reject the specified purpose</translation>
+    </message>
+</context>
+<context>
+    <name>TotpEnrollment</name>
+    <message>
+        <source>Two factor authentication is required</source>
+        <translation>Two factor authentication is required</translation>
+    </message>
+    <message>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Either you or the system administrator enabled two factor authentication for your account.&lt;/p&gt;&lt;p&gt;Please scan the code shown below with your phone using Google Authenticator or a similar tool. Once that is done, enter the code generated by the app into t he &amp;quot;Second Factor&amp;quot; field. You can also enter the code below into your application by hand.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Either you or the system administrator enabled two factor authentication for your account.&lt;/p&gt;&lt;p&gt;Please scan the code shown below with your phone using Google Authenticator or a similar tool. Once that is done, enter the code generated by the app into t he &amp;quot;Second Factor&amp;quot; field. You can also enter the code below into your application by hand.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If you are having trouble logging in, the server&apos;s owner provided the following message:&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If you are having trouble logging in, the server&apos;s owner provided the following message:&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+    </message>
+    <message>
+        <source>(no message has been set)</source>
+        <translation>(no message has been set)</translation>
     </message>
 </context>
 </TS>

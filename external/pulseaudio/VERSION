@@ -1,0 +1,4 @@
+upstream=https://gitlab.freedesktop.org/pulseaudio/pulseaudio (tag v14.2, commit 6329a2498eb038f8a9537888280a62b00a93f68e)
+build_mechanism=https://github.com/pgaskin/pulseaudio-win32 (Dockerfile pin, commit 7571dcc8, 2021-08-04 — última actualización del pin, congelado desde entonces)
+binary_version_string="pulseaudio 14.2-4-gcb9d1"
+status=IDENTIFICADO CON ALTA CONFIANZA (no verificado byte a byte recompilando). El pin del Dockerfile de pgaskin/pulseaudio-win32 apunta exactamente a v14.2 y aplica 4 parches (patches/000{1..4}) — coincide con "14.2-4-*" del binario, y la fecha del pin (ago-2021) coincide con la época del instalador legado del que salió el binario vendorizado. Los 4 parches están sincronizados en patches/.

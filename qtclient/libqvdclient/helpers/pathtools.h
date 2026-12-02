@@ -34,6 +34,27 @@ public:
     static QString getPulseaudioBaseConfig();
 
     /**
+     * @brief Returns (and creates if missing) the directory nxproxy should use
+     * for its session state, relative to the app's own data root (portable
+     * "Data" folder if present, %LOCALAPPDATA%/~/.local/share otherwise --
+     * see appDataRoot() in pathtools.cpp). Always writable, always resolvable
+     * without any per-machine setup.
+     * @return Native (platform-specific) absolute path
+     */
+    static QString getNxSessionDir();
+
+#ifdef Q_OS_WIN
+    /**
+     * @brief Converts a native Windows path to the Cygwin /cygdrive/<letter>/...
+     * form nxproxy's own "-S root=..." argument parser can actually handle
+     * (a bare drive-letter path like "C:/foo" breaks it, see pathtools.cpp).
+     * @param nativePath Absolute Windows path
+     * @return Equivalent /cygdrive/ path
+     */
+    static QString toNxProxyRootPath(const QString &nativePath);
+#endif
+
+    /**
      * @brief Returns the directory that contains pulseaudio modules
      * @return
      */

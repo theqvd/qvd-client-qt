@@ -1,8 +1,8 @@
 #ifndef QVDSLAVECLIENT_H
 #define QVDSLAVECLIENT_H
 
-#include <QObject>
 #include <QException>
+#include <QObject>
 
 #include "commands/qvdslavecommand.h"
 #include "usbip/usbdevice.h"
@@ -22,13 +22,9 @@
  * called, the instance is dedicated to that one function and nothing else. To
  * perform more actions, create more instances.
  */
-class QVDSlaveClient : public QObject
-{
+class QVDSlaveClient : public QObject {
     Q_OBJECT
-public:
-
-
-
+   public:
     /**
      * @brief The BusyException class
      *
@@ -39,7 +35,6 @@ public:
      * To perform more actions, create more instances of QVDSlaveClient.
      */
     class BusyException : public QException {
-
     };
 
     /**
@@ -88,6 +83,7 @@ public:
      * This function begins the request and returns immediately.
      */
     void shareUsbWithVM(const USBDevice &device);
+    void shareUsbBusIdWithVM(const QString &busid);
 
     /**
      * @brief openFileOnVM
@@ -99,14 +95,24 @@ public:
      */
     void openFileOnVM(const QString &remote_relative_path);
 
-
-    void connectCompressedAudio(quint16 audio_port);
-
+    void connectCompressedAudio(quint16 audio_port, bool microphone = false);
 
     quint16 port() const;
     QString slaveKey() const;
 
-signals:
+    /**
+     * @brief stopCommand
+     *
+     * Runs the active command's stop()/cleanup synchronously, performing its
+     * synchronous cleanup (e.g. USBIP unbind on Windows). Called on
+     * disconnect: the destructor also stops the command, but it only runs
+     * if the event loop processes the deferred delete, which never happens
+     * when the application is quitting (CLI --connect-to-vm flow). Safe to
+     * call multiple times.
+     */
+    void stopCommand();
+
+   signals:
     /**
      * @brief commandSuccessful
      * @param command The command that was executed
@@ -130,17 +136,15 @@ signals:
      */
     void finished();
 
-private slots:
+   private slots:
     void socket_connected();
     void command_successful();
     void command_failed();
 
-private:
+   private:
     void setupSignals(QVDSlaveCommand *cmd);
 
     void runCommand();
-
-    void stopCommand();
 
     quint16 m_port = 12040;
     QString m_slave_key = "";
@@ -150,4 +154,4 @@ private:
     QTcpSocket m_socket;
 };
 
-#endif // QVDSLAVECLIENT_H
+#endif  // QVDSLAVECLIENT_H

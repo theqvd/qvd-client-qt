@@ -4,7 +4,9 @@ set -e
 NXPROXY="nxproxy"
 PULSEAUDIO="pulseaudio"
 BINARY_QVD_DEPS=($NXPROXY $PULSEAUDIO)
-SIGN_KEY="Apple Development: qvd@qindel.com (J2WDF6AV6S)"
+# macOS code signing identity (e.g. "Developer ID Application: <Company> (<TEAMID>)").
+# Empty: the app is not signed.
+SIGN_KEY=${QVD_MAC_SIGN_IDENTITY:-}
 
 
 if [ `uname` == "Darwin" ] ; then
@@ -108,7 +110,12 @@ if [ -n "$OSX" ] ; then
 	ln -s "/Applications" "$data"
 
 
-	macdeployqt packages/com.qindel.qvd/data/QVD_Client.app -hardened-runtime -appstore-compliant -timestamp "-codesign=$SIGN_KEY"
+	if [ -n "$SIGN_KEY" ] ; then
+		macdeployqt packages/com.qindel.qvd/data/QVD_Client.app -hardened-runtime -appstore-compliant -timestamp "-codesign=$SIGN_KEY"
+	else
+		echo "WARNING: QVD_MAC_SIGN_IDENTITY is not set: QVD_Client.app is NOT signed" >&2
+		macdeployqt packages/com.qindel.qvd/data/QVD_Client.app
+	fi
 #	codesign --timestamp -o runtime -s "$SIGN_KEY" --deep "$app"
 
 

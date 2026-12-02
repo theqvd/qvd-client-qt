@@ -13,5 +13,6 @@ apt-get install -y build-essential \
                    libxt-dev \
                    libxkbfile-dev \
                    libsystemd-dev \
+                   zlib1g-dev \
 		   libqt5charts5-dev \
 		   cmake

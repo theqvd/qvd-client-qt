@@ -10,11 +10,12 @@ RUN dnf install -y epel-release
 RUN dnf install -y rpm-build make cmake rpm-sign expect
 
 # qvdclient-qt dependencies
+RUN dnf install -y checkpolicy selinux-policy-devel
 RUN dnf install -y qt5-qtbase-devel qt5-qtcharts-devel qt5-linguist libX11-devel libXt-devel libxkbfile-devel
 
 
 # nxproxy dependencies
-RUN dnf install -y zlib-devel pixman-devel libxml2-devel libtool libtirpc-devel libpng-devel libXtst-devel libjpeg-devel libXrandr-devel libXpm-devel libXinerama-devel libXfont2-devel libXfixes-devel libXdmcp-devel libXdamage-devel libXcomposite-devel imake expat-devel automake autoconf platform-python-devel which quilt
+RUN dnf install -y zlib-devel pixman-devel libxml2-devel libtool libtirpc-devel libpng-devel libXtst-devel libjpeg-devel libXrandr-devel libXpm-devel libXinerama-devel libXfont2-devel libXfixes-devel libXdmcp-devel libXdamage-devel libXcomposite-devel imake expat-devel automake autoconf platform-python-devel which quilt ImageMagick
 
 RUN mkdir -p /root/rpmbuild/{SOURCES,SPECS,BUILD,BUILDROOT,RPMS,SRPMS}
 #COPY /tmp/centos-files/nx-libs.spec                /root/rpmbuild/SPECS

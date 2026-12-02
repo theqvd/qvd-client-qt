@@ -13,7 +13,8 @@ public:
         OK,
         BinaryNotFound,
         BinaryNotExecutable,
-        DirectoryNotFound
+        DirectoryNotFound,
+        ForkFailed
     } Error;
 
     SlaveShareFolderWithVM(const QString &folder) : QVDSlaveCommand(nullptr), m_folder(folder) {}

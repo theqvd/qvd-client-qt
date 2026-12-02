@@ -1,0 +1,56 @@
+Firma Developer ID y notarizacion de QVD_Client.app (macOS)
+===========================================================
+
+Para quien firma: que necesitas
+1. Un Mac con Xcode Command Line Tools (codesign, notarytool, stapler, hdiutil).
+2. El certificado "Developer ID Application: <Empresa> (<TEAMID>)" instalado en el Llavero, con su clave privada.
+   Comprobar el nombre exacto de la identidad:  security find-identity -v -p codesigning
+3. Un perfil de notarytool guardado en el Llavero (una sola vez):
+     xcrun notarytool store-credentials qvd-notary --apple-id <correo del Apple ID> --team-id <TEAMID> --password <contrasena especifica de app>
+   (o con clave de API de App Store Connect: --key <AuthKey.p8> --key-id <ID> --issuer <ISSUER>)
+
+Pasos
+1. Construir la app (firma ad-hoc, ver installer/macos-portable/README.md; minimo macOS 13.0):
+     DEPS_PREFIX=<prefijo de build-deps.sh> XSERVER_DIR=<out del build-xserver.sh> NXPROXY_BIN=<nxproxy> \
+       installer/macos-portable/build-portable.sh <directorio_de_trabajo>
+   (Si se recibe ya construida en el lote, este paso no hace falta.)
+2. Firmar, notarizar, grapar y crear el dmg:
+     SIGN_ID="Developer ID Application: <Empresa> (<TEAMID>)" NOTARY_PROFILE=qvd-notary \
+       installer/macos-portable/sign-notarize.sh <directorio_de_trabajo>/QVD_Client.app QVD_Client-5.1.3.dmg
+   El script firma de dentro hacia fuera (dylibs, plugins de Qt, modulos de PulseAudio, ayudantes, frameworks,
+   el bundle auxiliar "QVD X Server.app" y la app) con hardened runtime y marca de tiempo, comprueba que todos los
+   Mach-O llevan hardened runtime, notariza la app, la grapa, crea el dmg, lo firma, lo notariza y lo grapa.
+   Si Apple rechaza la notarizacion imprime el registro (notarytool log).
+3. Comprobar (dos comandos):
+     spctl --assess --type execute -vv QVD_Client.app
+     xcrun stapler validate QVD_Client-5.1.3.dmg
+
+Entitlements (los minimos)
+- Ninguno para QVD_Client, el servidor X, quartz-wm ni las dylibs: todo se firma con la MISMA identidad (mismo
+  Team ID), asi que la validacion de librerias del hardened runtime acepta las dylibs copiadas de Homebrew.
+  NO se usa disable-library-validation con Developer ID.
+- com.apple.security.device.audio-input solo en pulseaudio (el que abre el microfono si el usuario lo activa).
+  Si en la prueba el permiso de microfono nunca aparece, anadirlo tambien a QVD_Client (funcion sign() del script).
+- Con SIGN_ID=- (ad-hoc, para probar el script) el script anade disable-library-validation a todo, porque sin Team ID
+  la validacion de librerias rechazaria las dylibs. Esa variante NO es la que se distribuye.
+
+Si falla
+- "errSecInternalComponent" al firmar: codesign no puede usar la clave privada. Comprobar con
+  security find-identity -v -p codesigning  que la identidad sale como valida (si no: falta el intermedio
+  "Developer ID Certification Authority" G2 de Apple o la clave privada; importar el .p12). Si sale bien,
+  security unlock-keychain ~/Library/Keychains/login.keychain-db  y lanzar desde Terminal en la sesion del Mac (no por SSH);
+  si macOS pregunta por el acceso a la clave, "Permitir siempre".
+- "library load disallowed by system policy" o "different Team IDs": alguna dylib no se firmo con la identidad; revisar el
+  paso 1 del script (todo Mach-O que no sea el ejecutable principal de una .app).
+- Apple rechaza por "binary not signed" o "no secure timestamp": falta firmar un Mach-O o no hay red para la marca de tiempo.
+- Si el servidor X no arranca solo con hardened runtime, probar anadir com.apple.security.cs.disable-library-validation
+  solo a "QVD X Server.app/Contents/MacOS/X11.bin" y a quartz-wm, y avisar.
+
+Version universal (Intel + Apple silicon): no se ha hecho
+- Qt 5 de Homebrew es solo arm64 y este Mac no tiene Rosetta (instalarla pide sudo). Receta:
+  1. Mac Intel (o Rosetta) con Homebrew de Intel en /usr/local: brew install qt@5 y las herramientas del README
+     (build-deps.sh compila el resto); construir una segunda app con los mismos scripts.
+  2. Fusionar con lipo cada Mach-O que exista en las dos apps:
+       lipo -create arm64/<ruta> x86_64/<ruta> -output universal/<ruta>
+     (los ficheros que no son Mach-O se copian de cualquiera). Despues, sign-notarize.sh sobre el resultado.
+  3. Las ordenes de install_name_tool de bundle-dylibs.py ya dejan todo en @rpath, asi que no cambia nada mas.

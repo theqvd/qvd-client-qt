@@ -1,0 +1,23 @@
+# QVD client: allow USB redirection (FreeRDP urbdrc / libusb) for the user
+# at the active local seat.
+#
+# When redirecting a USB device to a remote (typically Windows) desktop over
+# RDP, xfreerdp's /usb option (urbdrc channel) opens the raw device node under
+# /dev/bus/usb with libusb_open(), which needs read-write access. The default
+# permissions on those nodes (0664 root:root) make that fail for a regular
+# desktop user with LIBUSB_ERROR_ACCESS (qvd-client-qt issue #47).
+#
+# TAG+="uaccess" makes systemd-logind grant a dynamic ACL on the device node
+# to the user of the *active* session on the local seat only — the same
+# mechanism udev's own 70-uaccess.rules, android adb and U2F/FIDO rules use.
+# It does NOT open the device to remote users, inactive sessions or system
+# accounts, unlike a blanket MODE/GROUP change.
+#
+# Hubs are deliberately NOT excluded: urbdrc also opens the parent hub of the
+# redirected device (udev_get_hub_handle, for port status/reset), so filtering
+# out bDeviceClass 09 leaves a residual LIBUSB_ERROR_ACCESS. Covering every
+# usb_device node matches the scope VirtualBox uses in 60-vboxdrv.rules.
+#
+# NOTE: uaccess tagging must happen before 73-seat-late.rules processes the
+# device, hence the 60- prefix.
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", TAG+="uaccess"

@@ -1,0 +1,26 @@
+# Sourced by packaging/build_on_* (from the packaging directory).
+# Builds SIGN_ARGS, the docker run arguments that give a build container what it
+# needs to sign RPMs under /keys:
+#   /keys/sign_rpms      the signing script (files/rpm/sign_rpms)
+#   /keys/qvd-pub.gpg    the published public key (files/rpm/qvd-pub.gpg)
+#   /keys/qvd-secret.gpg the secret signing key, only if QVD_SIGNING_KEY_FILE is set
+# and, if set, QVD_SIGNING_KEY_PASSPHRASE (the key passphrase) passed by name, so
+# its value is not on the docker command line.
+# The secret key never lives in the tree: Jenkins mounts it from a credential
+# (see CI/Jenkins/qvd-qtclient-linux.jenkinsfile). Without it the RPMs are built
+# unsigned and sign_rpms says so.
+SIGN_ARGS=(-v "$PWD/files/rpm/sign_rpms:/keys/sign_rpms:ro,z"
+           -v "$PWD/files/rpm/qvd-pub.gpg:/keys/qvd-pub.gpg:ro,z")
+if [ -n "${QVD_SIGNING_KEY_FILE:-}" ]; then
+    if [ ! -r "$QVD_SIGNING_KEY_FILE" ]; then
+        echo "ERROR: QVD_SIGNING_KEY_FILE=$QVD_SIGNING_KEY_FILE is not readable" >&2
+        exit 1
+    fi
+    SIGN_ARGS+=(-v "$(realpath "$QVD_SIGNING_KEY_FILE"):/keys/qvd-secret.gpg:ro,z")
+    if [ -n "${QVD_SIGNING_KEY_PASSPHRASE:-}" ]; then
+        export QVD_SIGNING_KEY_PASSPHRASE
+        SIGN_ARGS+=(-e QVD_SIGNING_KEY_PASSPHRASE)
+    fi
+else
+    echo "WARNING: QVD_SIGNING_KEY_FILE is not set: the RPMs will be built UNSIGNED" >&2
+fi

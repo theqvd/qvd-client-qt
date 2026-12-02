@@ -35,6 +35,7 @@ public:
     VersionInfo();
     static QVersionNumber getVersion();
     static int getBuild() { return QVD_BUILD; }
+    static int getBuildYear();
     static QString getCommit();
     static QString getFullVersion();
     static bool isRunningFromSource();

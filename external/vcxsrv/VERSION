@@ -1,0 +1,4 @@
+upstream=https://github.com/marchaesen/vcxsrv
+tag=1.20.8.1
+commit=83f5a17a34d911bd93efc6184005ecade336681e
+notes=Confirmado por coincidencia exacta de version string ("Release: 1.20.8.1") en el vcxsrv.exe vendorizado hoy. marchaesen/vcxsrv es el repo oficial activo del proyecto (no confundir con forks abandonados).

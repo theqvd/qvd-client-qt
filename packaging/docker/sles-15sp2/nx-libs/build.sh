@@ -1,3 +1,3 @@
 #!/bin/bash
 
-docker build . -t nx-libs:sles15sp2
+docker build --build-arg SLES_MEDIA_MIRROR="$QVD_SLES_MEDIA_MIRROR" . -t nx-libs:sles15sp2

@@ -5,4 +5,4 @@
 #cp -v files/* /tmp/centos-files/
 
 
-docker build . -t qvd-build-sles:15sp4
+docker build --build-arg SLES_MEDIA_MIRROR="$QVD_SLES_MEDIA_MIRROR" . -t qvd-build-sles:15sp4

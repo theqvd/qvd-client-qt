@@ -47,48 +47,57 @@ PulseAudio::~PulseAudio()
 
 void PulseAudio::connectExisting(const QString &pulseaudio_dir)
 {
+    Q_UNUSED(pulseaudio_dir);
+
     qDebug("Starting connection to existing PulseAudio");
     m_using_existing_process = true;
 
-    QDir pulse_dir(pulseaudio_dir);
-
-    if ( pulseaudio_dir.isEmpty() ) {
-        pulse_dir = QDir(qgetenv("XDG_RUNTIME_DIR"));
-
-        if ( !pulse_dir.cd("pulse") ) {
-            qCritical() << "Failed to determine pulseaudio's directory, dir was " << pulse_dir;
-            emit error("Failed to find PulseAudio directory");
-            return;
-        }
-    }
-
-    m_qvd_pulseaudio_home = pulse_dir.path();
-    qInfo() << "Found pulse home: " << m_qvd_pulseaudio_home;
-
-    QString filename = pulse_dir.filePath("pid");
-    QFile pidfile(filename);
-    if (!pidfile.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        qCritical() << "Failed to open pidfile " << filename;
-        emit error("Failed to open pidfile");
+    // Talk to the system's audio server via `pactl` rather than the classic
+    // module-cli-protocol socket ($XDG_RUNTIME_DIR/pulse/cli). PipeWire's
+    // pulse-compat layer (pipewire-pulse, the default on Ubuntu 22.04+ and
+    // most modern distros) never loads module-cli-protocol or creates that
+    // socket, so the old connection to an *existing, foreign* server never
+    // completed against it (qvd-client-qt#61). pactl always speaks the
+    // native protocol, which both real PulseAudio and pipewire-pulse
+    // implement, so it works against either without needing to detect
+    // which one is running.
+    m_pactl_path = PathTools::findBin("pactl");
+    if (m_pactl_path.isEmpty()) {
+        qCritical() << "pactl not found, cannot reach the system's PulseAudio/PipeWire";
+        emit error("pactl not found");
         return;
     }
 
-    QString pid_string = pidfile.readAll().trimmed();
-    bool ok = false;
-    m_pid = pid_string.toInt(&ok);
+    // Async, like the rest of this class' API: callers (e.g. ConnectAudio)
+    // connect to started()/error() before invoking connectExisting() and
+    // expect the result later via the event loop, not a blocking call.
+    QObject::connect(&m_pactl_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+                      this, &PulseAudio::pactlInfoFinished);
+    m_pactl_process.start(m_pactl_path, {"info"});
+}
 
-    if (!ok) {
-        qCritical() << "Failed to parse pid string " << pid_string;
-        emit error("Failed to parse pid string");
+void PulseAudio::pactlInfoFinished(int exitCode, QProcess::ExitStatus exitStatus)
+{
+    if (exitStatus != QProcess::NormalExit || exitCode != 0) {
+        qCritical() << "System audio server not reachable via pactl (exit code" << exitCode << ")";
+        emit error("Failed to reach the system's PulseAudio/PipeWire via pactl");
         return;
     }
 
+    QString info = QString::fromUtf8(m_pactl_process.readAllStandardOutput());
+    qInfo() << "pactl info: " << info;
 
-    activateSocket();
+    // e.g. "Server Version: 15.0.0" (pipewire-pulse) or "16.1.0" (real PulseAudio).
+    QRegularExpression version(QStringLiteral("Server Version:\\s*([.0-9]+)"));
+    QRegularExpressionMatch match = version.match(info);
+    if (match.hasMatch()) {
+        m_version = QVersionNumber::fromString(match.captured(1));
+    }
 
+    qInfo() << "Reached system audio server via pactl, version " << m_version.toString();
+    m_existing_connected = true;
 
-    m_connection_timer.setSingleShot(false);
-    m_connection_timer.start(50);
+    emit started();
 }
 
 void PulseAudio::start()
@@ -108,6 +117,12 @@ void PulseAudio::start()
         env.insert("PULSE_STATE_PATH", m_qvd_pulseaudio_state_path);
     }
 
+#ifdef Q_OS_MACOS
+    // La cookie de autenticacion de PulseAudio se guarda en $XDG_CONFIG_HOME/pulse: se lleva a nuestro
+    // directorio para no crear nada en ~/.config del usuario.
+    env.insert("XDG_CONFIG_HOME", m_qvd_pulseaudio_home + "/config");
+    m_daemon_ready = false;
+#endif
     m_process.setProcessEnvironment(env);
 
     QStringList args = QStringList({
@@ -116,6 +131,15 @@ void PulseAudio::start()
                                        "-F",  m_qvd_pulseaudio_config, /* use our config file */
                                        "--exit-idle-time=-1",          /* never exit automatically */
                                    });
+#ifdef Q_OS_MACOS
+    // Portable (#138): modulos dentro de la app (Contents/PlugIns/pulseaudio-modules), no en la ruta
+    // compilada de Homebrew. Sin daemon.conf ni cliente.conf del sistema: valores por defecto.
+    const QString module_dir = PathTools::getPulseaudioModuleDir();
+    if (!module_dir.isEmpty()) {
+        args << QString("--dl-search-path=%1").arg(module_dir);
+    }
+    args << "--disable-shm" << "--use-pid-file=no";
+#endif
                                       // QString("--log-target=file:%1/pa.log").arg(m_qvd_pulseaudio_home)});
 
     qInfo() << "Starting pulseaudio at " << m_qvd_pulseaudio_path << " with args " << args;
@@ -149,6 +173,30 @@ void PulseAudio::activateSocket()
 
 QString PulseAudio::sendCommand(const QString &command)
 {
+    if ( m_using_existing_process ) {
+        // pactl expects each word as its own argv token, same as it would
+        // be typed on a command line (e.g. "load-module
+        // module-native-protocol-tcp auth-anonymous=1 listen=127.0.0.1
+        // port=1234").
+        QStringList args = command.split(' ', Qt::SkipEmptyParts);
+
+        qInfo() << "Sending pactl command: " << args;
+
+        QProcess proc;
+        proc.start(m_pactl_path, args);
+        if ( !proc.waitForFinished(3000) ) {
+            qCritical() << "pactl command timed out: " << command;
+            return "";
+        }
+
+        QString out = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
+        if ( proc.exitCode() != 0 ) {
+            qCritical() << "pactl command failed: " << command << "; stderr: "
+                         << QString::fromUtf8(proc.readAllStandardError());
+        }
+        return out;
+    }
+
     if ( !m_pulse_socket.isValid() ) {
         qCritical() << "Attempted to send command " << command << " while not connected! Socket is in state " << m_pulse_socket.state();
         return "";
@@ -188,6 +236,17 @@ QString PulseAudio::sendCommand(const QString &command)
 
 void PulseAudio::stop()
 {
+#ifdef Q_OS_MACOS
+    // El demonio propio vive solo mientras dura la sesion de audio.
+    if (!m_using_existing_process && m_process.state() != QProcess::NotRunning) {
+        qInfo() << "Stopping pulseaudio";
+        m_process.terminate();
+        if (!m_process.waitForFinished(2000)) {
+            m_process.kill();
+            m_process.waitForFinished(1000);
+        }
+    }
+#endif
 
 }
 
@@ -203,6 +262,14 @@ bool PulseAudio::isOpusSupported()
 
 bool PulseAudio::isRunning()
 {
+#ifdef Q_OS_MACOS
+    if ( m_daemon_ready ) {
+        return true;
+    }
+#endif
+    if ( m_using_existing_process ) {
+        return m_existing_connected;
+    }
     return m_pulse_socket.isValid();
 }
 
@@ -257,6 +324,15 @@ void PulseAudio::processReadyReadError()
         qInfo() << "PA: " << line;
 
         if ( line.contains("Daemon startup complete") ) {
+#ifdef Q_OS_MACOS
+            // El PulseAudio de Homebrew aborta (assert en pulsecore/object.h) en cuanto un cliente conecta
+            // al modulo CLI, asi que en macOS no se usa: el audio se configura entero en el .pa de arranque
+            // (native-protocol-tcp + coreaudio) y basta saber que el demonio ha arrancado.
+            qInfo() << "PulseAudio daemon running";
+            m_daemon_ready = true;
+            emit started();
+            continue;
+#endif
             qInfo() << "PulseAudio daemon running, requesting socket";
 
             activateSocket();

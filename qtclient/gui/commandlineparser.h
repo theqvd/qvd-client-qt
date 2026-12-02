@@ -2,57 +2,58 @@
 #define COMMANDLINEPARSER_H
 
 #include <QCommandLineParser>
-#include "qvdconnectionparameters.h"
+
 #include "nxerrorcommanddata.h"
+#include "qvdconnectionparameters.h"
 
-
-
-class CommandLineParser
-{
-public:
+class CommandLineParser {
+   public:
     enum Result {
         CommandLineOk,
         CommandLineError,
         CommandLineVersionRequested,
-        CommandLineHelpRequested
+        CommandLineHelpRequested,
+        CommandLineHelpAllRequested,
+        CommandLineListVMs,
+        CommandLineConnectToVM,
+        CommandLinePing,
+        CommandLineStopVm,
+        CommandLineAuthenticateUser,
+        CommandLineListApplications,
+        CommandLineCreateAuthToken
     };
 
     struct MiscParameters {
         bool enableExperimentalFeatures = false;
     };
 
-    static CommandLineParser& getInstance() {
+    static CommandLineParser &getInstance() {
         static CommandLineParser parser;
         return parser;
     }
 
-    QCommandLineOption addOption(const QString& name, const QString &description, QString valuename = QString());
+    QCommandLineOption addOption(const QString &name,
+                                 const QString &description,
+                                 QString valuename = QString());
 
-    Result parse(QVDConnectionParameters &params, NXErrorCommandData &nxerr, MiscParameters &misc_params);
+    Result parse(QVDConnectionParameters *params, NXErrorCommandData &nxerr,
+                 MiscParameters &misc_params);
 
-    const QString& getError() const { return m_error_message; }
+    const QString &getError() const { return m_error_message; }
     const QString getHelp() const;
 
-private:
+   private:
+    Result validateCommandOptions();
     CommandLineParser();
     CommandLineParser(const CommandLineParser &) = delete;
-    CommandLineParser& operator=(const CommandLineParser&) = delete;
+    CommandLineParser &operator=(const CommandLineParser &) = delete;
 
     QString m_error_message;
     QCommandLineParser m_qparser;
 
     QString getConnectionTypes() const;
-    QVDConnectionParameters::ConnectionSpeed strToConnectionSpeed(QString str, bool &ok);
-
-
-
-
 
     void setError(const QString &error) { m_error_message = error; }
-
-
-
-
 };
 
-#endif // COMMANDLINEPARSER_H
+#endif  // COMMANDLINEPARSER_H

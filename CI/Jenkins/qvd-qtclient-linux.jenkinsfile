@@ -1,0 +1,73 @@
+pipeline {
+    agent { label 'image-builder-2' }
+    parameters {
+        string(
+            name: 'DISTROS',
+            defaultValue: 'ubuntu24.04,ubuntu22.04,rocky9,sles15sp4',
+            description: '''Comma-separated list of distros to build.
+To add a new distro, edit the list and the values in the matrix in the Jenkinsfile.'''
+        )
+        string(
+        name: 'DISTROS_BUILD_NX',
+        defaultValue: 'sles15sp4,rocky9',
+        description: '''Comma-separated list of distros to build nx-libs.
+To add a new distro, edit the list and the values in the matrix in the Jenkinsfile.'''
+    )
+    }
+    stages {
+        stage('Build for all DISTROs') {
+            matrix {
+                axes {
+                    axis {
+                        name 'DISTRO'
+                        values 'ubuntu24.04', 'ubuntu22.04', 'rocky9', 'sles15sp4'
+                    }
+                }
+                stages {
+                    stage('Build QVD Qt Client') {
+                        // Only run this stage for distros listed in the DISTROS parameter
+                        when {
+                            expression { params.DISTROS.split(',').collect { it.trim() }.contains(DISTRO) }
+                        }
+                        steps {
+                            // Only run nx-libs build for selected distros
+                            script {
+                                def buildNx = params.DISTROS_BUILD_NX.split(',').collect { it.trim() }.contains(DISTRO)
+                                // RPM signing key: Jenkins "Secret file" credential 'qvd-rpm-signing-key' and its
+                                // passphrase, "Secret text" credential 'qvd-rpm-signing-passphrase'
+                                // (packaging/signing_args mounts it in the build containers; without it
+                                // the RPMs would be built unsigned).
+                                // SLES images also need, from the agent environment (no values in the repo):
+                                // QVD_SLES_MEDIA_MIRROR, and for SLES 12 SP2 QVD_BASE_REGISTRY and QVD_PKG_MIRROR.
+                                withCredentials([file(credentialsId: 'qvd-rpm-signing-key', variable: 'QVD_SIGNING_KEY_FILE'),
+                                                 string(credentialsId: 'qvd-rpm-signing-passphrase', variable: 'QVD_SIGNING_KEY_PASSPHRASE')]) {
+                                    sh """
+                                    mkdir -p packaging/output/${DISTRO}/client && \
+                                    ${buildNx ? "mkdir -p packaging/output/${DISTRO}_nx-libs &&" : ''} \
+                                    cd packaging && \
+                                    bash -x build_on_${DISTRO} '${buildNx}' '${DISTRO}'
+                                    """
+                                }
+                            }
+                        }
+                    }
+                    stage('Save artifacts') {
+                        // Only run this stage for distros listed in the DISTROS parameter
+                        when {
+                            expression { params.DISTROS.split(',').collect { it.trim() }.contains(DISTRO) }
+                        }
+                        steps {
+                            archiveArtifacts artifacts: """
+                                packaging/output/${DISTRO}/client/*/*/*.rpm,
+                                packaging/output/${DISTRO}/client/*/*.rpm,
+                                packaging/output/${DISTRO}_nx-libs/*.rpm,
+                                packaging/output/${DISTRO}_nx-libs/*/*/*.rpm,
+                                packaging/output/${DISTRO}/*.deb
+                            """.replaceAll(/\s+/, ''), fingerprint: true, onlyIfSuccessful: true
+                        }
+                    }
+            }
+        }
+    }
+}
+}

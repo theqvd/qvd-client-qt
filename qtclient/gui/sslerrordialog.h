@@ -3,31 +3,36 @@
 
 #include <QDialog>
 #include <QSslError>
+
 #include "QSettings"
 
 namespace Ui {
 class SSLErrorDialog;
 }
 
-class SSLErrorDialog : public QDialog
-{
-	Q_OBJECT
+class QVDConnectionParameters;
 
-public:
+class SSLErrorDialog : public QDialog {
+    Q_OBJECT
+
+   public:
     explicit SSLErrorDialog(QWidget *parent = 0);
-	~SSLErrorDialog();
+    SSLErrorDialog(QWidget *parent, QVDConnectionParameters *params);
+    ~SSLErrorDialog();
 
-	void displayErrors(const QList<QSslError> &errors, const QList<QSslCertificate> &cert_chain);
+    void displayErrors(const QList<QSslError> &errors, const QList<QSslCertificate> &cert_chain);
 
     QSettings settings_cert;
 
-private slots:
+   private slots:
     void accept_ssl();
     void accept_save_ssl();
     void reject_ssl();
 
-private:
-	Ui::SSLErrorDialog *ui;
+   private:
+    static QString errorText(const QSslError &error);
+    Ui::SSLErrorDialog *ui;
+    QVDConnectionParameters *m_params = nullptr;
 };
 
-#endif // SSLERRORDIALOG_H
+#endif  // SSLERRORDIALOG_H

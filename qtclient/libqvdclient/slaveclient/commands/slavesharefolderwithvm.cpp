@@ -6,10 +6,16 @@
 
 #include <sys/types.h>
 #include <cstring>
+#include <cerrno>
 
 #ifdef Q_OS_UNIX
 #include <unistd.h>
 #include <fcntl.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <set>
+#include <QSocketNotifier>
+#include <QCoreApplication>
 #endif
 
 #ifdef Q_OS_WIN32
@@ -19,6 +25,84 @@
 #endif
 
 #include "helpers/pathtools.h"
+
+#ifdef Q_OS_UNIX
+
+// Track sftp-server child PIDs. Only ever touched from the Qt event loop
+// thread (see below), never from signal handler context.
+static std::set<pid_t> g_sftpServerPids;
+
+// Self-pipe used to get out of signal handler context as fast as possible.
+// SIGCHLD can interrupt the main thread at any point, including in the
+// middle of a malloc/free or of mutating g_sftpServerPids; the previous
+// version of this handler called qInfo() (which allocates) and iterated/
+// erased from a std::set directly from the handler, which is undefined
+// behaviour (none of that is async-signal-safe) and a plausible cause of
+// the intermittent, random-address segfaults reported in qvd-client-qt#69.
+// write() to a pipe is async-signal-safe; the actual reaping runs later,
+// on the main thread, via QSocketNotifier.
+static int g_sigchld_pipe[2] = {-1, -1};
+
+static void reapSftpServerChildren()
+{
+    int status = 0;
+    std::set<pid_t> reaped;
+    for (auto pid : g_sftpServerPids) {
+        pid_t result = waitpid(pid, &status, WNOHANG);
+        if (result == pid) {
+            qInfo() << "Reaped sftp-server child process" << pid << "status" << status;
+            reaped.insert(pid);
+        }
+    }
+    for (auto pid : reaped) {
+        g_sftpServerPids.erase(pid);
+    }
+}
+
+static void sigchldHandler(int)
+{
+    // Async-signal-safe only: no qInfo(), no STL, no malloc.
+    char c = 0;
+    ssize_t ignored = write(g_sigchld_pipe[1], &c, 1);
+    (void)ignored;
+}
+
+static void installSftpServerSigchldHandler()
+{
+    static bool installed = false;
+    if (installed) {
+        return;
+    }
+    installed = true;
+
+    if (pipe(g_sigchld_pipe) != 0) {
+        qCritical() << "Failed to create SIGCHLD self-pipe:" << strerror(errno);
+        return;
+    }
+    fcntl(g_sigchld_pipe[0], F_SETFL, fcntl(g_sigchld_pipe[0], F_GETFL, 0) | O_NONBLOCK);
+    fcntl(g_sigchld_pipe[1], F_SETFL, fcntl(g_sigchld_pipe[1], F_GETFL, 0) | O_NONBLOCK);
+
+    // Leaked intentionally: this notifier lives for the process lifetime,
+    // same as the pipe and the signal handler installation below.
+    auto *notifier = new QSocketNotifier(g_sigchld_pipe[0], QSocketNotifier::Read);
+    // Zero-arg lambda: Qt allows a slot to take fewer arguments than the
+    // signal provides, which sidesteps the QSocketDescriptor-vs-int
+    // activated() overload differences across Qt versions.
+    QObject::connect(notifier, &QSocketNotifier::activated, qApp, []() {
+        char buf[64];
+        while (read(g_sigchld_pipe[0], buf, sizeof(buf)) > 0) {
+            // Drain the pipe; a single wakeup is enough to reap everyone.
+        }
+        reapSftpServerChildren();
+    });
+
+    struct sigaction sa;
+    sa.sa_handler = sigchldHandler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART | SA_NOCLDSTOP;
+    sigaction(SIGCHLD, &sa, nullptr);
+}
+#endif
 
 SlaveShareFolderWithVM::~SlaveShareFolderWithVM()
 {
@@ -34,7 +118,15 @@ void SlaveShareFolderWithVM::run()
     req.setRawHeader("Connection", "Upgrade");
     req.setRawHeader("Upgrade", "qvd:sftp/1.0");
 
+#ifdef Q_OS_WIN
+    // On Windows the client ships win-sftp-server.exe (salva/win-sftp-server),
+    // which supports receiving the TCP socket via WSADuplicateSocketW info
+    // file (-F). Plain "sftp-server" is the OpenSSH binary used on UNIX and
+    // is never installed on Windows.
+    m_sftp_server_binary = PathTools::findBin("win-sftp-server");
+#else
     m_sftp_server_binary = PathTools::findBin("sftp-server");
+#endif
     qInfo() << "My sftp_server is in " << m_sftp_server_binary;
 
     QVDNetworkReply *ret = m_http->put(req, nullptr);
@@ -65,6 +157,8 @@ void SlaveShareFolderWithVM::http_finished()
 
     QStringList args;
     args.append(m_sftp_server_binary);
+    // Install SIGCHLD handler once (safe to call multiple times)
+    installSftpServerSigchldHandler();
     args.append("-e");
 
     qInfo() << "Will run " << m_sftp_server_binary << " with args " << args;
@@ -101,8 +195,14 @@ void SlaveShareFolderWithVM::http_finished()
     int socket_fd = static_cast<int>(m_socket->socketDescriptor());
 
     pid_t pid = fork();
-    if ( pid == 1 ) {
-        qCritical() << "fork failed!";
+    if ( pid == -1 ) {
+        qCritical() << "fork failed: " << strerror(errno);
+        for (int i = 0; i < args.count(); i++) {
+            delete[] argv[i];
+        }
+        delete[] argv;
+        setError(SlaveShareFolderWithVM::ForkFailed);
+        emit commandFailed();
         return;
     } else if ( pid == 0 ) {
 
@@ -125,11 +225,14 @@ void SlaveShareFolderWithVM::http_finished()
         dup( socket_fd ); // redirect stout to socket
 
         //dup( static_cast<int>(m_socket->socketDescriptor()) );
-
         execv( m_sftp_server_binary.toStdString().c_str(), argv );
 
         perror("execv failed");
         exit(100);
+    } else {
+        // Parent process
+        qInfo() << "Started sftp-server with PID" << pid;
+        g_sftpServerPids.insert(pid); // Track the child PID
     }
 
     m_socket->close();
@@ -142,7 +245,14 @@ void SlaveShareFolderWithVM::http_finished()
         return;
     }
 
-    QString log_path = qgetenv("LOCALAPPDATA") + "\\Qindel\\QVD Client Qt\\Logs";
+    // Use the single source of truth for the app's log dir (qvd-client-qt#79
+    // Bug 3) instead of reconstructing it by hand with a stale literal.
+    // getLogDir() returns Qt-style forward slashes; normalize to native
+    // (backslash) separators since log_path is concatenated below with a
+    // literal "\\sftp.log" and passed as a command-line argument to the
+    // native win-sftp-server.exe child process -- mixing separators there
+    // is the kind of thing that can trip up a native path parser.
+    QString log_path = QDir::toNativeSeparators(PathTools::getLogDir());
     QDir dir = QDir::root();
     dir.mkpath(log_path);
 
@@ -151,6 +261,12 @@ void SlaveShareFolderWithVM::http_finished()
 
     int http_code = reply->attribute(QNetworkRequest::Attribute::HttpStatusCodeAttribute).toInt();
     qInfo() << "Reply from the VM: " << http_code;
+
+    if ( http_code != HTTP_SWITCHING_PROTOCOLS ) {
+        qWarning() << "Non-successful result: " << http_code;
+        emit commandFailed();
+        return;
+    }
 
     QStringList args;
     QString command_line;

@@ -1,0 +1,291 @@
+From 65fd3f88ed9d9cb18ee277a007f030cd22ec81fa Mon Sep 17 00:00:00 2001
+From: The QVD Team <qvd@qindel.com>
+Date: Tue, 4 Aug 2026 18:06:29 -0600
+Subject: [PATCH 1/2] Proxy.cpp: non-blocking connect() with a bounded timeout
+ for forwarded channels
+
+handleNewGenericConnectionFromProxyTCP() (used to forward CUPS, SMB,
+media and HTTP channels from the NX session to a local service) did a
+plain blocking connect(). nxproxy is single-threaded and multiplexes
+every channel (X11 included) out of the same select() loop, so a
+stalled or unreachable local service (e.g. a CUPS daemon that isn't
+responding) froze the *entire* process for as long as the kernel's own
+TCP connect timeout (tcp_syn_retries, ~127s by default on Linux)
+instead of just failing that one channel.
+
+In practice this killed the whole NX session, not just the affected
+channel: while blocked inside connect(), nxproxy stops servicing the
+underlying link entirely, and once the blocking call finally times
+out the resulting error path tears down the session.
+
+Fix: make the socket non-blocking before connect(), and if it returns
+EINPROGRESS, wait for it with select() bounded by
+control->ChannelTimeout (an existing, already-configurable value,
+previously unused for connection setup -- see CHANNEL_TIMEOUT in
+Control.cpp, 10s by default) instead of the kernel's own multi-minute
+retry timeout. On success or definitive failure, blocking mode is
+restored before handing the fd to the rest of the proxy, which expects
+blocking semantics for its own select()-driven I/O.
+
+Verified against a real reproduction: with the unpatched code, blocking
+the local CUPS port during a print job kills the entire NX session
+(X11 included) after ~130-280s. With this fix, each failed connection
+attempt to the local CUPS server times out cleanly after
+control->ChannelTimeout (10s) and is logged, while the rest of the
+session (X11, other channels) keeps working; the session survived
+~5 minutes of continuous blocking in testing.
+---
+ nxcomp/src/Proxy.cpp | 76 +++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 75 insertions(+), 1 deletion(-)
+
+diff --git a/nxcomp/src/Proxy.cpp b/nxcomp/src/Proxy.cpp
+index 7f72fae..d77cc27 100644
+--- a/nxcomp/src/Proxy.cpp
++++ b/nxcomp/src/Proxy.cpp
+@@ -34,6 +34,8 @@
+ #include <string.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
++#include <sys/select.h>
++#include <fcntl.h>
+ #include <signal.h>
+ 
+ #ifdef ANDROID
+@@ -6226,7 +6228,28 @@ int Proxy::handleNewGenericConnectionFromProxyTCP(int channelId, T_channel_type
+ 
+     return -1;
+   }
+-  else if (connect(serverFd, serverAddr, serverAddrLength) < 0)
++
++  //
++  // Make the socket non-blocking before connecting. This proxy is single
++  // threaded and multiplexes every forwarded channel (X11 included) out of
++  // the same select() loop; a plain blocking connect() here used to stall
++  // the *entire* process for as long as the kernel's own TCP connect
++  // timeout (tcp_syn_retries, ~127s by default on Linux) whenever the
++  // local service for this channel (typically CUPS, but also SMB/media/
++  // HTTP) was unreachable or not draining -- freezing the whole NX link,
++  // not just this channel, and in practice killing the session once the
++  // connect finally gave up. Bound it instead by control->ChannelTimeout
++  // (already a configurable, existing knob -- see Control.cpp/CHANNEL_TIMEOUT
++  // -- previously unused for connection setup) so a stuck local service
++  // only drops its own channel.
++  //
++
++  int serverFlags = fcntl(serverFd, F_GETFL, 0);
++  fcntl(serverFd, F_SETFL, serverFlags | O_NONBLOCK);
++
++  int connectResult = connect(serverFd, serverAddr, serverAddrLength);
++
++  if (connectResult < 0 && EGET() != EINPROGRESS)
+   {
+     #ifdef WARNING
+     *logofs << "Proxy: WARNING! Connection to " << label
+@@ -6245,6 +6268,57 @@ int Proxy::handleNewGenericConnectionFromProxyTCP(int channelId, T_channel_type
+ 
+     return -1;
+   }
++  else if (connectResult < 0)
++  {
++    fd_set writeSet;
++    FD_ZERO(&writeSet);
++    FD_SET(serverFd, &writeSet);
++
++    struct timeval connectTimeout;
++    connectTimeout.tv_sec  = control -> ChannelTimeout / 1000;
++    connectTimeout.tv_usec = (control -> ChannelTimeout % 1000) * 1000;
++
++    int selectResult = select(serverFd + 1, NULL, &writeSet, NULL, &connectTimeout);
++
++    int soError = 0;
++    socklen_t soErrorLength = sizeof(soError);
++
++    if (selectResult <= 0 ||
++            getsockopt(serverFd, SOL_SOCKET, SO_ERROR, &soError, &soErrorLength) < 0 ||
++                soError != 0)
++    {
++      #ifdef WARNING
++      *logofs << "Proxy: WARNING! Connection to " << label
++              << " server '" << serverHost << ":" << port
++              << "' timed out or failed after waiting "
++              << control -> ChannelTimeout << " ms. Error is '"
++              << (soError != 0 ? strerror(soError) : "connect timed out")
++              << "'.\n" << logofs_flush;
++      #endif
++
++      cerr << "Warning" << ": Connection to " << label
++           << " server '" << serverHost << ":" << port
++           << "' timed out or failed after waiting "
++           << control -> ChannelTimeout << " ms. Error is '"
++           << (soError != 0 ? strerror(soError) : "connect timed out")
++           << "'.\n";
++
++      close(serverFd);
++
++      delete serverAddrTCP;
++
++      return -1;
++    }
++  }
++
++  //
++  // Connection established (or already synchronous on this platform).
++  // Restore blocking semantics: the rest of the proxy's I/O for this fd
++  // goes through the same select()-multiplexed framework as every other
++  // channel, which expects a blocking descriptor once the connection is up.
++  //
++
++  fcntl(serverFd, F_SETFL, serverFlags);
+ 
+   delete serverAddrTCP;
+ 
+-- 
+2.47.3
+
+
+From 87dacb114787171dae0337555cd2d54713ffcfed Mon Sep 17 00:00:00 2001
+From: The QVD Team <qvd@qindel.com>
+Date: Tue, 4 Aug 2026 18:24:59 -0600
+Subject: [PATCH 2/2] Retry connect() wait on EINTR; correct comments after
+ review
+
+Fable's review (independent pass) of the previous commit found a real
+bug and two incorrect claims in the comments/commit message:
+
+1. Real bug: the select() waiting for the non-blocking connect() to
+   complete didn't retry on EINTR. nxproxy installs several signal
+   handlers without SA_RESTART (SIGCHLD, the periodic SIGALRM timer,
+   etc. -- see InstallSignal() in Loop.cpp), so a signal arriving
+   during that wait is routine, not exceptional. Without a retry, an
+   interrupted select() was treated as a connection failure/timeout
+   even if the connection would have succeeded moments later, and the
+   logged "timed out after N ms" message was misleading (it could fire
+   after a few ms, not N). Fixed with a retry loop that recomputes the
+   remaining time budget on each EINTR, following the same pattern
+   already used elsewhere in this file for read()/write() retries.
+
+2. Incorrect claim: "control->ChannelTimeout is already configurable".
+   It isn't -- it's assigned once from the CHANNEL_TIMEOUT constant in
+   Control.cpp and nothing parses a session option for it. Removed
+   that claim from the comment.
+
+3. Incorrect claim: "the rest of the proxy expects a blocking
+   descriptor". allocateTransport() (called right after this function
+   returns) already puts every channel fd into non-blocking mode via
+   Transport::SetNonBlocking() regardless of what this function leaves
+   it as. Restoring the original flags here is still done for symmetry/
+   hygiene, but the comment no longer claims it's required.
+
+Re-validated with the same real reproduction as before (blocking the
+local CUPS port with iptables during an active print against a real
+QVD host): timeout messages are now consistently exactly 10000ms
+(control->ChannelTimeout), and the session survived over 4.5 minutes
+of continuous blocking without dying.
+---
+ nxcomp/src/Proxy.cpp | 67 +++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 50 insertions(+), 17 deletions(-)
+
+diff --git a/nxcomp/src/Proxy.cpp b/nxcomp/src/Proxy.cpp
+index d77cc27..3e53c02 100644
+--- a/nxcomp/src/Proxy.cpp
++++ b/nxcomp/src/Proxy.cpp
+@@ -34,7 +34,6 @@
+ #include <string.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+-#include <sys/select.h>
+ #include <fcntl.h>
+ #include <signal.h>
+ 
+@@ -6237,11 +6236,10 @@ int Proxy::handleNewGenericConnectionFromProxyTCP(int channelId, T_channel_type
+   // timeout (tcp_syn_retries, ~127s by default on Linux) whenever the
+   // local service for this channel (typically CUPS, but also SMB/media/
+   // HTTP) was unreachable or not draining -- freezing the whole NX link,
+-  // not just this channel, and in practice killing the session once the
+-  // connect finally gave up. Bound it instead by control->ChannelTimeout
+-  // (already a configurable, existing knob -- see Control.cpp/CHANNEL_TIMEOUT
+-  // -- previously unused for connection setup) so a stuck local service
+-  // only drops its own channel.
++  // not just this channel. Bound it instead by control->ChannelTimeout
++  // (an existing constant, see Control.cpp/CHANNEL_TIMEOUT, previously
++  // unused for connection setup) so a stuck local service only delays
++  // its own channel by a few seconds instead of hanging the whole proxy.
+   //
+ 
+   int serverFlags = fcntl(serverFd, F_GETFL, 0);
+@@ -6270,15 +6268,49 @@ int Proxy::handleNewGenericConnectionFromProxyTCP(int channelId, T_channel_type
+   }
+   else if (connectResult < 0)
+   {
+-    fd_set writeSet;
+-    FD_ZERO(&writeSet);
+-    FD_SET(serverFd, &writeSet);
++    //
++    // Wait for the connection to complete or fail, bounded by
++    // control->ChannelTimeout. nxproxy installs several signal handlers
++    // without SA_RESTART (see InstallSignal() in Loop.cpp -- SIGCHLD,
++    // SIGALRM from the periodic timer, etc.), so select() here can and
++    // does get interrupted by EINTR under normal operation; treating that
++    // as a connection failure would drop channels that were about to
++    // connect just fine. Retry with whatever time is left instead, the
++    // same way the rest of this file already handles EINTR (see e.g. the
++    // read()/write() retry loops elsewhere in Proxy.cpp).
++    //
++
++    T_timestamp connectStartTs = getTimestamp();
++
++    int selectResult;
+ 
+-    struct timeval connectTimeout;
+-    connectTimeout.tv_sec  = control -> ChannelTimeout / 1000;
+-    connectTimeout.tv_usec = (control -> ChannelTimeout % 1000) * 1000;
++    for ( ; ; )
++    {
++      fd_set writeSet;
++      FD_ZERO(&writeSet);
++      FD_SET(serverFd, &writeSet);
++
++      long elapsed = diffTimestamp(connectStartTs, getTimestamp());
++      long remaining = control -> ChannelTimeout - elapsed;
++
++      if (remaining <= 0)
++      {
++        selectResult = 0;
+ 
+-    int selectResult = select(serverFd + 1, NULL, &writeSet, NULL, &connectTimeout);
++        break;
++      }
++
++      struct timeval connectTimeout;
++      connectTimeout.tv_sec  = remaining / 1000;
++      connectTimeout.tv_usec = (remaining % 1000) * 1000;
++
++      selectResult = select(serverFd + 1, NULL, &writeSet, NULL, &connectTimeout);
++
++      if (selectResult >= 0 || EGET() != EINTR)
++      {
++        break;
++      }
++    }
+ 
+     int soError = 0;
+     socklen_t soErrorLength = sizeof(soError);
+@@ -6312,10 +6344,11 @@ int Proxy::handleNewGenericConnectionFromProxyTCP(int channelId, T_channel_type
+   }
+ 
+   //
+-  // Connection established (or already synchronous on this platform).
+-  // Restore blocking semantics: the rest of the proxy's I/O for this fd
+-  // goes through the same select()-multiplexed framework as every other
+-  // channel, which expects a blocking descriptor once the connection is up.
++  // Connection established (or already synchronous). Restore the socket's
++  // original flags: handlePostConnectionFromProxy() below hands the fd to
++  // allocateTransport(), which puts every channel fd back into non-blocking
++  // mode of its own accord (see Transport::SetNonBlocking() in Transport.cpp),
++  // so this is mostly for symmetry/hygiene rather than a hard requirement.
+   //
+ 
+   fcntl(serverFd, F_SETFL, serverFlags);
+-- 
+2.47.3
+

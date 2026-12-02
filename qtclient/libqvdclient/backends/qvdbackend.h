@@ -1,24 +1,21 @@
 #ifndef QVDBACKEND_H
 #define QVDBACKEND_H
 
+#include <QHash>
 #include <QObject>
 #include <QTcpSocket>
-#include <QHash>
 
-#include "qvdconnectionparameters.h"
 #include "qvdclient_global.h"
-
+#include "qvdconnectionparameters.h"
 
 /**
  * @brief QVD backend base class
  *
  * This is the base for QVD backends.
  */
-class LIBQVDCLIENT_EXPORT QVDBackend : public QObject
-{
+class LIBQVDCLIENT_EXPORT QVDBackend : public QObject {
     Q_OBJECT
-public:
-
+   public:
     /**
      * @brief Channel type
      */
@@ -58,28 +55,29 @@ public:
 
     struct Statistics {
         QHash<NXChannel, TrafficData> channelTraffic;
-        TrafficData totalTraffic{0,0};
+        TrafficData totalTraffic{0, 0};
     };
 
     explicit QVDBackend(QObject *parent = nullptr);
     ~QVDBackend();
 
-
-
     /**
      * @brief Connection parameters
-     * @return Connection parameters
+     * @return Connection parameters (pointer, never value)
      */
-    QVDConnectionParameters parameters() const;
+    QVDConnectionParameters *parameters() const;
 
     /**
      * @brief Sets the connection parameters
-     * @param Connection parameters to use
+     * @param parameters Parameters to copy (ownership not transferred, the backend keeps its own copy)
      *
      * This should be called before starting the backend. Later changes may have no effect.
      */
-    void setParameters(const QVDConnectionParameters &parameters);
+    void setParameters(QVDConnectionParameters *parameters);
 
+    /// Cookie of the nxagent display sent by the server in X-QVD-NX-Cookie (qvd#6182).
+    /// Empty when the server does not support it: the session goes without cookie, as before.
+    void setNxCookie(const QByteArray &cookie) { m_nx_cookie = cookie; }
 
     /**
      * @brief Starts the backend
@@ -122,12 +120,17 @@ public:
     quint16 audioPort() const;
     void setAudioPort(const quint16 &audioPort);
 
-signals:
+   signals:
 
     /**
      * @brief Backend started processing data
      */
     void started();
+
+    /**
+     * @brief Emitted when the backend process has fully exited (for CLI event loop shutdown)
+     */
+    void processExited();
 
     /**
      * @brief stdout from the backend process, if there is one.
@@ -151,7 +154,7 @@ signals:
      * When a connection is made on the VM side, the backend will forward it to
      * the indicated host and port on the local side.
      */
-    void forwardingRemoteConnectionsToTcpPort(QVDBackend::NXChannel channel, const QString& host, quint32 port);
+    void forwardingRemoteConnectionsToTcpPort(QVDBackend::NXChannel channel, const QString &host, quint32 port);
 
     /**
      * @brief forwardingRemoteConnectionsToUnixSocket
@@ -162,7 +165,7 @@ signals:
      * When a connection is made on the VM side, the backend will forward it to
      * the indicated UNIX socket.
      */
-    void forwardingRemoteConnectionsToUnixSocket(QVDBackend::NXChannel channel, const QString& unix_socket);
+    void forwardingRemoteConnectionsToUnixSocket(QVDBackend::NXChannel channel, const QString &unix_socket);
 
     /**
      * @brief forwardingRemoteConnectionsToDisplay
@@ -172,8 +175,7 @@ signals:
      *
      * The backend is forwarding X11 connections to the specified display
      */
-    void forwardingRemoteConnectionsToDisplay(QVDBackend::NXChannel channel, const QString& host, quint32 display);
-
+    void forwardingRemoteConnectionsToDisplay(QVDBackend::NXChannel channel, const QString &host, quint32 display);
 
     /**
      * @brief listeningOnPort
@@ -195,14 +197,12 @@ signals:
      */
     void listeningOnUnixSocket(QVDBackend::NXChannel channel, const QString &unix_socket);
 
-
     /**
      * @brief connectionEstablished
      * Emitted when the initialization process has been completed, and the connection
      * has been established.
      */
     void connectionEstablished();
-
 
     /**
      * @brief connectionTerminated
@@ -215,7 +215,6 @@ signals:
      * @param error Description of the error
      */
     void failed(BackendError error, const QString &description);
-
 
     /**
      * @brief Backend has finished
@@ -232,12 +231,12 @@ signals:
 
     void totalTrafficIncrement(int16_t in, int64_t out);
 
-public slots:
+   public slots:
 
-protected:
+   protected:
     void addStat(NXChannel channel, int64_t in, int64_t out);
     void addTotalTraffic(int64_t in, int64_t out) {
-        m_statistics.totalTraffic.in  += in;
+        m_statistics.totalTraffic.in += in;
         m_statistics.totalTraffic.out += out;
 
         emit statisticsUpdated(m_statistics);
@@ -246,16 +245,16 @@ protected:
 
     Statistics m_statistics;
 
-private:
-    QVDConnectionParameters m_parameters;
+   protected:
+    QVDConnectionParameters *m_parameters = nullptr;
+    QByteArray m_nx_cookie;
 
     quint16 m_cups_port = 631;
     quint16 m_smb_port = 445;
     quint16 m_slave_port = 63640;
     quint16 m_audio_port = 4713;
 
-protected:
     bool m_linking_error_detected = false;
 };
 
-#endif // QVDBACKEND_H
+#endif  // QVDBACKEND_H

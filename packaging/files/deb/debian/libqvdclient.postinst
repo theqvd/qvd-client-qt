@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+# Load the AppArmor confinement profile for the vendored sftp-server
+# (same pattern as udev rules in qvd-client-qt.postinst: best-effort,
+# never fail the install on systems without AppArmor).
+if [ "$1" = "configure" ]; then
+    if command -v apparmor_parser >/dev/null 2>&1 \
+       && [ -d /sys/kernel/security/apparmor ] \
+       && [ -f /etc/apparmor.d/qvd-sftp-server ]; then
+        apparmor_parser -r -W /etc/apparmor.d/qvd-sftp-server || true
+    fi
+fi
+
+#DEBHELPER#
+exit 0

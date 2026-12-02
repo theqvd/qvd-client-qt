@@ -1,26 +1,26 @@
 #ifndef QVDCLIENT_H
 #define QVDCLIENT_H
 
+#include <QMap>
 #include <QObject>
-#include <QSslSocket>
-#include <QSize>
-#include <QTcpServer>
 #include <QProcess>
+#include <QSize>
 #include <QSslCertificate>
+#include <QSslSocket>
+#include <QTcpServer>
+
 #include "QSettings"
-
-#include "qvdhttp.h"
-#include "qvdconnectionparameters.h"
-#include "socketforwarder.h"
 #include "backends/qvdbackend.h"
-#include "slaveclient/qvdslaveclient.h"
-
 #include "qvdclient_global.h"
+#include "qvdconnectionparameters.h"
+#include "qvdhttp.h"
+#include "slaveclient/qvdslaveclient.h"
+#include "socketforwarder.h"
+#include "usbip/usbhotplugmonitor.h"
 
-class LIBQVDCLIENT_EXPORT QVDClient : public QObject
-{
+class LIBQVDCLIENT_EXPORT QVDClient : public QObject {
     Q_OBJECT
-public:
+   public:
     enum VMState {
         Stopped,
         Starting,
@@ -29,10 +29,20 @@ public:
 
     typedef struct VMInfo {
         QString name;
-        int     id;
-        bool    blocked;
+        int id;
+        bool blocked;
         VMState state;
+        QString protocol;
     } VMInfo;
+
+    typedef struct AuthToken {
+        QString auth_token;
+        int auth_params_id = 0;
+    } AuthToken;
+
+    typedef struct UserAuthInfo {
+        QString login;
+    } UserAuthInfo;
 
     typedef enum ConnectionError {
         None,
@@ -48,29 +58,36 @@ public:
 
     } ConnectionError;
 
-private:
-
+   private:
     QSslSocket *m_socket = Q_NULLPTR;
     QVDHTTP *m_http = Q_NULLPTR;
 
     QVDBackend *m_backend = nullptr;
 
-
-
     QNetworkRequest createRequest(const QUrl &url);
 
-    QVDConnectionParameters m_parameters;
+    QVDConnectionParameters *m_parameters = nullptr;
 
     bool checkReply(QVDNetworkReply *reply);
     QVDSlaveClient *createSlaveClient();
-    QList<QVDSlaveClient*> m_active_slave_clients;
-    QString m_slave_key; // Slave key used for slave channel authentication
+    QList<QVDSlaveClient *> m_active_slave_clients;
+    QString m_slave_key;  // Slave key used for slave channel authentication
     quint16 m_slave_port = 0;
-public:
 
+    // --- USB plug & play support (issue #38) ---
+    // Runs only while a VM session is active and usb_reattach_enable is set.
+    UsbHotplugMonitor *m_usb_hotplug_monitor = nullptr;
+    // busid -> "vvvv:pppp" of devices shared during this session ("" for raw
+    // busid shares, which are matched by busid only)
+    QMap<QString, QString> m_session_shared_usb;
+    // Devices that were shared, got physically unplugged, and are waiting to
+    // be re-shared when they reappear. Same key/value scheme as above.
+    QMap<QString, QString> m_pending_usb_reattach;
+    void startUsbHotplugMonitor();
+    void stopUsbHotplugMonitor();
 
+   public:
     explicit QVDClient(QObject *parent = nullptr);
-
 
     QString getNXProxy() const;
 
@@ -84,27 +101,26 @@ public:
      */
     QTcpSocket *getSocket();
 
-    QSettings settings_cert; //Declaración global
+    QSettings settings_cert;  // Declaración global
 
     void connectToQVD();
     void requestVMList();
+    void listApplications();
     void ping();
     void stopVM(int id);
     void connectToVM(int id);
+    void authenticateUser();
+    void createAuthToken();
 
     void handle_printer();
 
-    QVDConnectionParameters getParameters() const;
-    void setParameters(const QVDConnectionParameters &parameters);
+    QVDConnectionParameters *parameters() const;
+    void setParameters(QVDConnectionParameters *parameters);
 
     QVDBackend *getBackend() const;
     void setBackend(QVDBackend *backend);
 
-
-
-
-
-signals:
+   signals:
     /**
      * @brief Connected to the QVD server
      * This is the first connection stage: a connection was made to the port.
@@ -124,8 +140,12 @@ signals:
      */
     void vmConnected(int id);
 
-    void connectionError(QVDClient::ConnectionError error, QString error_text);
+    /**
+     * @brief The server accepted the connection to the VM and the backend is starting the session
+     */
+    void sessionStarting();
 
+    void connectionError(QVDClient::ConnectionError error, QString error_text);
 
     /**
      * @brief Connection terminated
@@ -143,38 +163,40 @@ signals:
      *
      */
     void vmListReceived(const QList<QVDClient::VMInfo> &vm_list);
-    void socketError(QAbstractSocket::SocketError  error);
+    void authTokenReceived(const QVDClient::AuthToken &token);
+    void userAuthInfoReceived(const QVDClient::UserAuthInfo &info);
+    void socketError(QAbstractSocket::SocketError error);
     void sslErrors(const QList<QSslError> &errors, const QList<QSslCertificate> &cert_chain, bool &continue_connection);
     void hostFound();
     void socketStateChanged(QAbstractSocket::SocketState socketState);
+    void pingReplyReceived(const QString &reply);
+    void finished();
 
-private slots:
+   private slots:
     void qvd_sslErrors(const QList<QSslError> &errors);
     void qvd_connectionEstablished();
     void qvd_vmListDownloaded();
     void qvd_vmProcessing();
     void qvd_vmPoweredDown();
     void qvd_vmConnected();
+    void qvd_authTokenReceived();
+    void qvd_userAuthInfoReceived();
     void qvd_pong();
-
-
-    void qvd_socketError(QAbstractSocket::SocketError  error);
+    void qvd_socketError(QAbstractSocket::SocketError error);
     void qvd_hostFound();
     void qvd_socketStateChanged(QAbstractSocket::SocketState socketState);
-
     void backend_listeningOnTcp(QVDBackend::NXChannel channel, quint16 port);
     void backend_connectionEstablished();
     void backend_failed(QVDBackend::BackendError error, const QString &description);
-
     void slave_success(const QVDSlaveCommand &cmd);
     void slave_failure(const QVDSlaveCommand &cmd);
     void slave_done();
+    void usb_deviceAdded(const QString &busid, const QString &vendorId, const QString &productId);
+    void usb_deviceRemoved(const QString &busid, const QString &vendorId, const QString &productId);
 
-public slots:
+   public slots:
 
     void disconnectFromQVD();
-
-
 };
 
-#endif // QVDCLIENT_H
+#endif  // QVDCLIENT_H

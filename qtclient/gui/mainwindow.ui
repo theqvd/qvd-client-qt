@@ -61,7 +61,7 @@
            </widget>
           </item>
           <item row="0" column="1">
-           <widget class="QLineEdit" name="username">
+           <widget class="QLineEdit" name="lineEdit_username">
             <property name="text">
              <string/>
             </property>
@@ -75,7 +75,7 @@
            </widget>
           </item>
           <item row="1" column="1">
-           <widget class="QLineEdit" name="password">
+           <widget class="QLineEdit" name="lineEdit_password">
             <property name="text">
              <string/>
             </property>
@@ -92,7 +92,7 @@
            </widget>
           </item>
           <item row="2" column="1">
-           <widget class="QLineEdit" name="secondFactor"/>
+           <widget class="QLineEdit" name="lineEdit_second_factor"/>
           </item>
          </layout>
         </item>
@@ -194,6 +194,16 @@
            </widget>
           </item>
          </layout>
+        </item>
+        <item>
+         <widget class="QLabel" name="statusLabel">
+          <property name="text">
+           <string notr="true"/>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
         </item>
        </layout>
       </widget>
@@ -429,6 +439,22 @@
                  </widget>
                 </item>
                 <item>
+                 <widget class="QCheckBox" name="enableUSBAutoReattachCheck">
+                  <property name="sizePolicy">
+                   <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+                    <horstretch>0</horstretch>
+                    <verstretch>0</verstretch>
+                   </sizepolicy>
+                  </property>
+                  <property name="toolTip">
+                   <string>If a shared USB device is unplugged during the session, share it again automatically when it is plugged back in</string>
+                  </property>
+                  <property name="text">
+                   <string>Re-share reconnected USB devices automatically</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
                  <widget class="QTableView" name="sharedDevicesList">
                   <property name="sizePolicy">
                    <sizepolicy hsizetype="MinimumExpanding" vsizetype="Expanding">
@@ -482,7 +508,7 @@ Build: N/A</string>
        </font>
       </property>
       <property name="text">
-       <string>&lt;a href=&quot;http://theqvd.com&quot;&gt;© 2021 Qindel Group&lt;/a&gt;</string>
+       <string>&lt;a href=&quot;http://theqvd.com&quot;&gt;© 2026 Qindel Group&lt;/a&gt;</string>
       </property>
       <property name="textFormat">
        <enum>Qt::RichText</enum>

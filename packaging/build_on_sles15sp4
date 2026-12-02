@@ -1,32 +1,44 @@
 #!/bin/bash
-
-tar=`../make_tar`
+# Normal invocation
+# bash -x build_on_${DISTRO} '${params.BUILD_NX}' '${DISTRO}'
+# or
+# bash -x build_on_${DISTRO} '${params.BUILD_NX}' '${DISTRO}' -DQVD_VERSION_SUFFIX=+name
+# Usually it will be this:
+# bash -x ./build_on_sles15_sp4 false sles15_sp4
+set -e
+BUILD_NX=$1
+shift 1
+tar=`../make_tar $@`
+get_version=../get_version
 tar_filename=`basename "$tar"`
 tar_dir=`basename "$tar" .orig.tar.xz | sed 's/qt_/qt-/'`
+source_dir=$(mktemp -d)
 
-[ -d "/tmp/sles-files" ] && rm -rf /tmp/sles-files
-mkdir -p /tmp/sles-files
-cp -Rpv files/rpm/*  /tmp/sles-files/
-cp -Rpv "$tar"       /tmp/sles-files/
-cp -v ../LICENSE ../README.md /tmp/sles-files/
+[ -d "$source_dir" ] && rm -rf $source_dir
+mkdir -p $source_dir
+cp -v "$get_version"         $source_dir/
+cp -Rpv files/rpm/*  $source_dir/
+cp -Rpv "$tar"       $source_dir/
+cp -v ../LICENSE ../README.md $source_dir/
 
 curdir=`pwd`
 
-BUILD_NX=$1
+# RPM signing key (QVD_SIGNING_KEY_FILE): see signing_args
+. ./signing_args
 
-if [ "$BUILD_NX" == "{true}" ] ; then
+if [ "$BUILD_NX" == "true" ] ; then
 
-   [ -d "$curdir/output/sles15sp4_nx-libs" ] && rm -rf $curdir/output/sles15sp4_nx-libs
-   mkdir -p $curdir/output/sles15sp4_nx-libs
+   # [ -d "$curdir/output/sles15sp4_nx-libs" ] && rm -rf $curdir/output/sles15sp4_nx-libs
+   # mkdir -p $curdir/output/sles15sp4_nx-libs
    docker_image=`docker images -q nx-libs:sles15sp4`
 
    if [ -z "$docker_image" ] ; then
       cd docker/sles-15sp4/nx-libs
-      docker build . -t nx-libs:sles15sp4
+      docker build --build-arg SLES_MEDIA_MIRROR="$QVD_SLES_MEDIA_MIRROR" . -t nx-libs:sles15sp4
       cd $curdir
-      docker run -i --privileged -u root -v $curdir/output/sles15sp4_nx-libs:/out nx-libs:sles15sp4 /build.sh
+      docker run "${SIGN_ARGS[@]}" -v $curdir/docker/sles-15sp4/nx-libs/files/build.sh:/build.sh:ro,z --rm -i --privileged -u root -v $curdir/output/sles15sp4_nx-libs:/out nx-libs:sles15sp4 /build.sh
    else
-      docker run -i --privileged -u root -v $curdir/output/sles15sp4_nx-libs:/out nx-libs:sles15sp4 /build.sh
+      docker run "${SIGN_ARGS[@]}" -v $curdir/docker/sles-15sp4/nx-libs/files/build.sh:/build.sh:ro,z --rm -i --privileged -u root -v $curdir/output/sles15sp4_nx-libs:/out nx-libs:sles15sp4 /build.sh
    fi
 
 fi
@@ -37,7 +49,8 @@ if [ -z "$docker_image" ] ; then
    cd docker/sles-15sp4
    bash -x build
    cd "$curdir"
-   docker run -i -v /tmp/sles-files:/files:Z -v $curdir/output/sles15sp4:/out qvd-build-sles:15sp4 /files/build_nx
+   docker run "${SIGN_ARGS[@]}" -i -v $source_dir:/files:Z -v $curdir/output/sles15sp4:/out qvd-build-sles:15sp4 /files/build_nx $@
 else
-   docker run -i -v /tmp/sles-files:/files:Z -v $curdir/output/sles15sp4:/out qvd-build-sles:15sp4 /files/build_nx
+   docker run "${SIGN_ARGS[@]}" -i -v $source_dir:/files:Z -v $curdir/output/sles15sp4:/out qvd-build-sles:15sp4 /files/build_nx $@
 fi
+rm -rf $source_dir

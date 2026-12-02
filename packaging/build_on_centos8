@@ -12,6 +12,9 @@ cp -v ../LICENSE ../README.md /tmp/centos-files/
 
 curdir=`pwd`
 
+# RPM signing key (QVD_SIGNING_KEY_FILE): see signing_args
+. ./signing_args
+
 BUILD_NX=$1
 
 if [ "$BUILD_NX" == "{true}" ] ; then
@@ -24,9 +27,9 @@ if [ "$BUILD_NX" == "{true}" ] ; then
       cd docker/centos-8/nx-libs
       docker build . -t nx-libs:centos8 
       cd $curdir
-      docker run -i --privileged -u root -v $curdir/output/centos8_nx-libs:/builddir nx-libs:centos8 /build.sh
+      docker run "${SIGN_ARGS[@]}" -v $curdir/docker/centos-8/nx-libs/build.sh:/build.sh:ro,z --rm -i --privileged -u root -v $curdir/output/centos8_nx-libs:/builddir nx-libs:centos8 /build.sh
    else
-      docker run -i --privileged -u root -v $curdir/output/centos8_nx-libs:/builddir nx-libs:centos8 /build.sh
+      docker run "${SIGN_ARGS[@]}" -v $curdir/docker/centos-8/nx-libs/build.sh:/build.sh:ro,z --rm -i --privileged -u root -v $curdir/output/centos8_nx-libs:/builddir nx-libs:centos8 /build.sh
    fi
 
 fi
@@ -37,7 +40,7 @@ if [ -z "$docker_image" ] ; then
    cd docker/centos-8
    bash -x build
    cd "$curdir"
-   docker run -i -v /tmp/centos-files:/files:Z -v $curdir/output/centos8:/out qvd-build-centos:8 /files/build_nx
+   docker run "${SIGN_ARGS[@]}" --rm -i -v /tmp/centos-files:/files:Z -v $curdir/output/centos8:/out qvd-build-centos:8 /files/build_nx
 else
-   docker run -i -v /tmp/centos-files:/files:Z -v $curdir/output/centos8:/out qvd-build-centos:8 /files/build_nx
+   docker run "${SIGN_ARGS[@]}" --rm -i -v /tmp/centos-files:/files:Z -v $curdir/output/centos8:/out qvd-build-centos:8 /files/build_nx
 fi

@@ -11,7 +11,6 @@ struct QVDCert{
     qint32 Accept;
 };
 
-int VMNumber;
 QStringList m_list_vm;
 QVDListModel m_list_vm_model;
 QTreeWidgetItem *vmlist_item;
@@ -22,7 +21,7 @@ ListDialog::ListDialog(QWidget *parent) :
     ui(new Ui::ListDialog)
 {
     ui->setupUi(this);
-    ui->VMList->setHeaderLabels(QStringList({"ID", "Name"}));
+    ui->VMList->setHeaderLabels(QStringList({"ID", "Name", "Protocol"}));
     ui->VMList->setHeaderHidden(true);
 
     connect(ui->VMList->selectionModel(), SIGNAL(selectionChanged(const QItemSelection &, const QItemSelection &)), this, SLOT(IsItemClicked()));
@@ -44,13 +43,8 @@ void ListDialog::DisplayVMs(const QList<QVDClient::VMInfo> &vmlist)
         QTreeWidgetItem *vmlist_item = new QTreeWidgetItem( ui->VMList );
         vmlist_item->setExpanded(true);
         vmlist_item->setData(0, 0, vm.id);
-        vmlist_item->setText(1, vm.name);
-        if ( first || vm.state == QVDClient::VMState::Running) {
-            VMNumber =vm.id;
-            vmlist_item->setSelected(true);
-
-            first = false;
-        }
+        vmlist_item->setText(1, vm.protocol);
+        vmlist_item->setText(2, vm.name);
     }
 }
 
@@ -60,22 +54,24 @@ void ListDialog::IsItemClicked()
     itemList = ui->VMList->selectedItems();
     foreach(QTreeWidgetItem *item, itemList)
     {
-       VMNumber = item->text(0).toInt();
-       qDebug() << VMNumber;
+       VMNumber   = item->text(0).toInt();
+       VMProtocol = item->text(1);
+       VMName     = item->text(2);
+       qDebug() << "(IsItemClicked) vmid: " << VMNumber << " name: " << VMName << " protocol: " << VMProtocol;
     }
 }
 
 void ListDialog::connect_vm()
 {
-    qDebug() << "(connect_vm) Conectar a la vm seleccionada";
-    setResult(VMNumber);
+    qDebug() << "(connect_vm) Connect to the selected VM.";
+    setResult(QDialog::Accepted);
     close();
 }
 
 
 void ListDialog::cancel_connect()
 {
-    qDebug() << "(cancel_connect) Cancelar conexión";
+    qDebug() << "(cancel_connect) Cancel Connection.";
     setResult(0);
     close();
 }

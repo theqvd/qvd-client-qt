@@ -24,9 +24,9 @@ if [ -z "$docker_image" ] ; then
    bash -x build
    cd "$curdir"
    mkdir -p output/ubuntu20.04
-   docker run -i -v /tmp/ubuntu-files:/files:Z -v $curdir/output/ubuntu20.04:/out qvd-build-ubuntu:20.04 /files/build
+   docker run --rm -i -v /tmp/ubuntu-files:/files:Z -v $curdir/output/ubuntu20.04:/out qvd-build-ubuntu:20.04 /files/build
 else
    cd "$curdir"
    mkdir -p output/ubuntu20.04
-   docker run -i -v /tmp/ubuntu-files:/files:Z -v $curdir/output/ubuntu20.04:/out qvd-build-ubuntu:20.04 /files/build
+   docker run --rm -i -v /tmp/ubuntu-files:/files:Z -v $curdir/output/ubuntu20.04:/out qvd-build-ubuntu:20.04 /files/build
 fi

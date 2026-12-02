@@ -19,6 +19,8 @@ class LIBQVDCLIENT_EXPORT UsbDeviceList : public QObject
 
 public:
 
+    ~UsbDeviceList();
+
     /**
      * @brief Path where devices are looked for
      * @return
@@ -36,6 +38,10 @@ public:
 
     /**
      * @brief Refresh the list of devices
+     *
+     * @warning This is an asynchronous operation on some operating systems, which calls
+     * a process and parses its output. Don't call getDevices() right away, but
+     * handle the updated() signal instead.
      */
     void refresh();
 
@@ -46,7 +52,6 @@ public:
      * @return Current list of devices
      */
     QList<USBDevice> getDevices();
-
 
 
 signals:
@@ -65,8 +70,12 @@ private:
     QProcess m_usbip_process;
 
 private slots:
-
+    void processStarted();
+    void processFinished(int exitCode, QProcess::ExitStatus exitStatus);
+    void processStdoutReady();
+    void processStderrReady();
 #endif
+
 };
 
 #endif // QVDUSBIP_H

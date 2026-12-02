@@ -1,0 +1,33 @@
+QVD Client 5.1.3 para macOS
+===========================
+
+Requisitos
+- Mac con chip Apple (M1 o posterior) y macOS 13 (Ventura) o superior. Esta version no funciona en Mac con Intel.
+- No hace falta instalar nada mas (ni XQuartz): la aplicacion lleva dentro su propio servidor grafico.
+
+Instalacion
+1. Arrastra QVD_Client.app a la carpeta Aplicaciones (tambien funciona desde cualquier otra carpeta).
+2. Abre la aplicacion con doble clic.
+
+Primera apertura
+Si macOS avisa de que no puede comprobar la aplicacion o de que no se puede abrir:
+1. Cierra el aviso.
+2. Abre Ajustes del Sistema > Privacidad y seguridad, baja hasta el mensaje sobre "QVD_Client" y pulsa "Abrir igualmente". Introduce tu contrasena de Mac.
+3. Si aun asi no abre, escribe en Terminal (cambia la ruta si la pusiste en otro sitio):
+   xattr -dr com.apple.quarantine /Applications/QVD_Client.app
+Esto solo hace falta la primera vez. Las versiones firmadas por Qindel con Developer ID y notarizadas no muestran este aviso.
+
+Uso
+- Escribe servidor, usuario y contrasena y pulsa Conectar. La interfaz sale en tu idioma si esta traducido.
+- "Recordar contrasena" la guarda en el Llavero de macOS. La primera vez, macOS puede pedir permiso para leerla: pulsa "Permitir siempre".
+- La sesion se abre en ventanas propias, con teclado y portapapeles compartidos con el Mac.
+- Las ventanas de la sesion se pueden minimizar, y Cmd+H las oculta: para recuperarlas, pulsa el icono de QVD en el Dock. Si alguna queda tapada por otras, pulsa tambien el icono de QVD y vuelve al frente.
+- Al cerrar la sesion o la aplicacion se cierra tambien el servidor grafico que usaba.
+- Sonido: se activa en las opciones de conexion (casilla de audio). Si activas tambien el microfono, macOS pedira permiso la primera vez.
+
+Si algo falla
+- Registro: ~/Library/Application Support/QVDProject/QVD_Client/logs/QVD_Client.log
+  Envia ese fichero al soporte de Qindel junto con la descripcion del problema. No contiene contrasenas.
+- Si la aplicacion no abre ninguna ventana despues de un cierre brusco, reiniciala: limpia sola los restos del servidor grafico anterior.
+
+Licencias de los componentes: QVD_Client.app/Contents/Resources/licencias

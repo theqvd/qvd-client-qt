@@ -1,0 +1,42 @@
+#!/bin/bash
+# Usage (inside a build container): bash /keys/sign_rpms <directory>
+# Signs every RPM under <directory> with /keys/qvd-secret.gpg, mounted by
+# packaging/signing_args from QVD_SIGNING_KEY_FILE. If the key has a
+# passphrase, it comes in QVD_SIGNING_KEY_PASSPHRASE (Jenkins credential
+# qvd-rpm-signing-passphrase, passed to the container by name). Without the
+# key the RPMs are left unsigned and a warning is printed.
+set -e
+dir=$1
+[ -n "$dir" ] || { echo "Usage: $0 <directory>" >&2; exit 1; }
+if [ ! -f /keys/qvd-secret.gpg ]; then
+    echo "WARNING: no signing key (QVD_SIGNING_KEY_FILE not set): RPMs in $dir are NOT signed" >&2
+    exit 0
+fi
+export GNUPGHOME
+GNUPGHOME=$(mktemp -d)
+chmod 700 "$GNUPGHOME"
+trap 'gpgconf --homedir "$GNUPGHOME" --kill gpg-agent >/dev/null 2>&1 || true; rm -rf "$GNUPGHOME"' EXIT
+printf 'batch\nno-tty\n' > "$GNUPGHOME/gpg.conf"
+if [ -n "${QVD_SIGNING_KEY_PASSPHRASE:-}" ]; then
+    (umask 077; printf '%s' "$QVD_SIGNING_KEY_PASSPHRASE" > "$GNUPGHOME/passphrase")
+    unset QVD_SIGNING_KEY_PASSPHRASE
+    # gpg >= 2.1 only reads the passphrase file with loopback pinentry
+    case "$(gpg --version | awk 'NR==1{print $NF}')" in
+        1.*|2.0.*) ;;
+        *) echo "pinentry-mode loopback" >> "$GNUPGHOME/gpg.conf"
+           echo "allow-loopback-pinentry" > "$GNUPGHOME/gpg-agent.conf" ;;
+    esac
+    echo "passphrase-file $GNUPGHOME/passphrase" >> "$GNUPGHOME/gpg.conf"
+fi
+gpg --quiet --import /keys/qvd-secret.gpg
+fpr=$(gpg --with-colons --list-secret-keys | awk -F: '$1=="fpr"{print $10; exit}')
+[ -n "$fpr" ] || { echo "ERROR: /keys/qvd-secret.gpg has no secret key" >&2; exit 1; }
+if [ -f /keys/qvd-pub.gpg ] && ! gpg --with-colons --import-options show-only --import /keys/qvd-pub.gpg | grep -q ":$fpr:"; then
+    echo "WARNING: the signing key $fpr is not packaging/files/rpm/qvd-pub.gpg: publish its public key there" >&2
+fi
+n=0
+while IFS= read -r -d '' rpm; do
+    rpm --define "_gpg_name $fpr" --define "_gpg_path $GNUPGHOME" --addsign "$rpm"
+    n=$((n+1))
+done < <(find "$dir" -name '*.rpm' -type f -print0)
+echo "Signed $n RPM(s) in $dir with key $fpr"

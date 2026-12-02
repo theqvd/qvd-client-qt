@@ -14,6 +14,7 @@ RUN apt update &&  apt install -y build-essential \
                    dh-make \
                    libxt-dev \
                    libxkbfile-dev \
+                   zlib1g-dev \
                    dwz \
                    wget \
                    curl

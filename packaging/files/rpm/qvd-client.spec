@@ -1,10 +1,22 @@
+%global qvd_version 5.1
+# Placeholder; replaced during build by packaging/scripts to add timestamp/git (e.g. .202509101100.gabc1234)
+%global qvd_release_suffix %{nil}
 Name:       qvd-client-qt
-Version:    4.2
-Release:    0
+Version:    %{qvd_version}
+Release:    0%{?qvd_release_suffix}
 Summary:    QVD Client
 License:    GPL-3
-Source0:    qvd-client-qt_%{version}.orig.tar.xz
-Requires:   nxproxy >= 3.5.99.26, xhost >= 1.0.6
+Source0:    qvd-client-qt_%{qvd_version}.orig.tar.xz
+# openssh-server is no longer required: shared folders use the vendored
+# sftp-server installed in /usr/lib/qvd/bin (see vendor/openssh/README.md).
+Requires:   nxproxy >= 3.5.99.26, xhost >= 1.0.6, freerdp >= 2.4.0, openssh-clients >= 8.4p1
+BuildRequires: zlib-devel
+%if 0%{?rhel}
+BuildRequires: checkpolicy, selinux-policy-devel
+Requires(post): policycoreutils
+Requires(postun): policycoreutils
+%endif
+%global openssh_version 10.4p1
 %global debug_package %{nil}
 
 %description
@@ -12,24 +24,55 @@ This is the client for Qindel's QVD virtual desktop solution
 
 
 %prep
-%setup
+%setup -q -n qvd-client-qt-%{qvd_version}
+
 
 %build
+mkdir build
+cd build
+cmake .. -DCMAKE_INSTALL_PREFIX=/usr %{?QVD_CMAKE_EXTRA_FLAGS}
 make %{?_smp_mflags}
+cd ..
+
+# Vendored OpenSSH sftp-server (see vendor/openssh/README.md)
+./vendor/openssh/build-sftp-server.sh \
+    vendor/openssh/openssh-%{openssh_version}.tar.gz \
+    "$PWD/vendor-sftp-build"
+
+%if 0%{?rhel}
+# SELinux confinement module for the vendored sftp-server
+make -C vendor/security/selinux -f /usr/share/selinux/devel/Makefile qvd_sftp_server.pp
+%endif
+
+
 
 %install
-mkdir -p %{buildroot}/usr/share/applications/
-mkdir -p %{buildroot}/usr/share/pixmaps/
-mkdir -p %{buildroot}/usr/share/QVD_Client/i18n/
-mkdir -p %{buildroot}/usr/bin/
+cd build
+make install DESTDIR=%{buildroot}
+chmod 4755 %{buildroot}/usr/bin/qvdusbiphelper
+cd ..
 
-install -m 755 gui/pixmaps/* %{buildroot}/usr/share/pixmaps/
-install -m 755 %{_builddir}/%{name}-%{version}/build/gui/i18n/* %{buildroot}/usr/share/QVD_Client/i18n/
-make install_files DESTDIR=%{buildroot} PREFIX=/usr
+# Vendored sftp-server: installed where PathTools::findBin() looks first
+# (/usr/lib/qvd/bin, literal path also on lib64 distros).
+install -D -m 0755 vendor-sftp-build/openssh-%{openssh_version}/sftp-server \
+    %{buildroot}/usr/lib/qvd/bin/sftp-server
+
+# AppArmor profile (effective on SLES/openSUSE; inert on RHEL-family)
+install -D -m 0644 vendor/security/apparmor/qvd-sftp-server \
+    %{buildroot}%{_sysconfdir}/apparmor.d/qvd-sftp-server
+install -D -m 0644 vendor/security/apparmor/tunables/qvd-sftp-server \
+    %{buildroot}%{_sysconfdir}/apparmor.d/tunables/qvd-sftp-server
+
+%if 0%{?rhel}
+install -D -m 0644 vendor/security/selinux/qvd_sftp_server.pp \
+    %{buildroot}%{_datadir}/selinux/packages/qvd_sftp_server.pp
+%endif
+
+cd build
 
 cat > %{buildroot}/usr/share/applications/%{name}.desktop <<'EOF'
 [Desktop Entry]
-Version=4.2
+Version=%{qvd_version}
 Name=QVD Client
 Name[en_US]=QVD Client
 Name[es_MX]=Cliente QVD
@@ -61,14 +104,62 @@ if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database -q /usr/share/applications 2>/dev/null ||:
 fi
 
+# SELinux: install the confinement module for the vendored sftp-server
+# (RHEL-family; no-op if SELinux is disabled or the module is absent)
+if command -v semodule >/dev/null 2>&1 && command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled; then
+  if [ -f %{_datadir}/selinux/packages/qvd_sftp_server.pp ]; then
+    semodule -i %{_datadir}/selinux/packages/qvd_sftp_server.pp 2>/dev/null ||:
+    restorecon -F /usr/lib/qvd/bin/sftp-server 2>/dev/null ||:
+  fi
+fi
+
+# AppArmor: load the confinement profile (SLES/openSUSE; no-op elsewhere)
+if command -v apparmor_parser >/dev/null 2>&1 && [ -d /sys/kernel/security/apparmor ]; then
+  apparmor_parser -r -W %{_sysconfdir}/apparmor.d/qvd-sftp-server 2>/dev/null ||:
+fi
+
+# Reload udev rules so the USB redirection uaccess rule (issue #47) applies
+# to already-connected devices without a reboot.
+if command -v udevadm >/dev/null 2>&1; then
+  udevadm control --reload-rules 2>/dev/null ||:
+  udevadm trigger --subsystem-match=usb 2>/dev/null ||:
+fi
+
+%preun
+# On erase only (not upgrade): unload the AppArmor profile while the
+# profile file still exists.
+if [ "$1" = "0" ]; then
+  if command -v apparmor_parser >/dev/null 2>&1 && [ -d /sys/kernel/security/apparmor ]; then
+    apparmor_parser -R %{_sysconfdir}/apparmor.d/qvd-sftp-server 2>/dev/null ||:
+  fi
+fi
+
+%postun
+# On erase only (not upgrade): remove the SELinux module
+if [ "$1" = "0" ]; then
+  if command -v semodule >/dev/null 2>&1 && semodule -l 2>/dev/null | grep -q '^qvd_sftp_server'; then
+    semodule -r qvd_sftp_server 2>/dev/null ||:
+  fi
+fi
+
 %clean
 rm -rf %{buildroot}
 
 %files
 /usr/bin/QVD_Client
-/usr/lib64/libqvdclient.so*
+/usr/bin/qvdusbiphelper
+%{_libdir}/libqvdclient.so*
 /usr/share/QVD_Client/i18n/*.qm
 %{_datadir}/applications/%{name}.desktop
 %{_datadir}/pixmaps/*
+/usr/share/applications/com.theqvd.client.desktop
+/usr/share/icons/hicolor/scalable/apps/qvdclient.svg
+/usr/lib/qvd/bin/sftp-server
+%config(noreplace) %{_sysconfdir}/apparmor.d/qvd-sftp-server
+%config(noreplace) %{_sysconfdir}/apparmor.d/tunables/qvd-sftp-server
+%if 0%{?rhel}
+%{_datadir}/selinux/packages/qvd_sftp_server.pp
+%endif
+/usr/lib/udev/rules.d/60-qvd-client-usb.rules
 
 %changelog

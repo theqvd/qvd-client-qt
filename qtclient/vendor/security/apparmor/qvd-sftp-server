@@ -1,0 +1,52 @@
+# AppArmor profile for the sftp-server vendored by the QVD client
+# (/usr/lib/qvd/bin/sftp-server), used by the "shared folders" feature.
+#
+# Intent: the binary serves the directory tree the user shares with the VM.
+# AppArmor cannot express "only when launched by the QVD client" (an
+# unconfined parent can always execute the binary; the profile attaches by
+# path regardless of who execs it), nor "only the runtime-selected folder"
+# (profiles are static). This profile enforces the closest static policy:
+#
+#   * read/write limited to the user's own files (owner match) under the
+#     share roots defined in tunables/qvd-sftp-server (default: @{HOME});
+#   * credential material is denied even inside those roots (~/.ssh,
+#     ~/.gnupg, keyrings, QVD client config);
+#   * everything else on the filesystem is implicitly denied.
+#
+# Administrators can narrow the share roots by editing
+# /etc/apparmor.d/tunables/qvd-sftp-server (e.g. a single dedicated
+# directory) and reloading the profile with:
+#   apparmor_parser -r /etc/apparmor.d/qvd-sftp-server
+#
+# NOTE: no "abi" line on purpose: the profile must parse on AppArmor 2.x
+# (Ubuntu 18.04/20.04, SLES 12/15) as well as 3.x/4.x. On 3.x+ the parser
+# logs a "legacy profile" warning; file mediation is fully enforced.
+
+#include <tunables/global>
+#include <tunables/qvd-sftp-server>
+
+profile qvd-sftp-server /usr/lib/qvd/bin/sftp-server {
+  #include <abstractions/base>
+  #include <abstractions/nameservice>
+
+  # The slave-channel socket is inherited on stdin/stdout from the client.
+  network inet stream,
+  network inet6 stream,
+
+  # Allow the (unconfined) QVD client or the session to signal/kill it.
+  signal (receive) peer=unconfined,
+
+  /usr/lib/qvd/bin/sftp-server mr,
+
+  # Shared tree: user's own files under the configured share roots only.
+  owner @{QVD_SHARE_ROOTS}/ r,
+  owner @{QVD_SHARE_ROOTS}/** rwlk,
+
+  # Never expose credential material to the VM, even inside a share root.
+  audit deny @{HOME}/.ssh/{,**} rwklmx,
+  audit deny @{HOME}/.gnupg/{,**} rwklmx,
+  audit deny @{HOME}/.pki/{,**} rwklmx,
+  audit deny @{HOME}/.local/share/keyrings/{,**} rwklmx,
+  audit deny @{HOME}/.config/qvd/{,**} rwklmx,
+  audit deny @{HOME}/.qvd/{,**} rwklmx,
+}

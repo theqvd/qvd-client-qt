@@ -1,0 +1,79 @@
+policy_module(qvd_sftp_server, 1.0.0)
+
+########################################
+#
+# SELinux confinement for the sftp-server vendored by the QVD client
+# (/usr/lib/qvd/bin/sftp-server), used by the "shared folders" feature.
+#
+# Intent: when the (unconfined) QVD client forks and execs the vendored
+# binary, the process transitions into the dedicated qvd_sftp_t domain,
+# which may only manage generic user home content (user_home_t). This
+# means, enforced by type, that it can NOT read:
+#   * ~/.ssh            (ssh_home_t)
+#   * ~/.gnupg          (gpg_secret_t)
+#   * /etc/shadow       (shadow_t)
+#   * system content outside the user home (only read of etc_t/locale
+#     needed by libc is granted).
+#
+# SELinux cannot express "only when the parent is the QVD client binary":
+# unconfined_t processes can execute anything, and the client itself runs
+# unconfined. What this policy guarantees is that ANY execution of the
+# vendored binary is confined to qvd_sftp_t, and that the damage a
+# compromised/abused sftp-server can do is limited to the user regular
+# documents.
+#
+########################################
+
+type qvd_sftp_t;
+type qvd_sftp_exec_t;
+application_domain(qvd_sftp_t, qvd_sftp_exec_t)
+
+########################################
+#
+# Transition from the user (unconfined) session
+#
+
+optional_policy(`
+	gen_require(`
+		type unconfined_t;
+		role unconfined_r;
+	')
+	role unconfined_r types qvd_sftp_t;
+	domtrans_pattern(unconfined_t, qvd_sftp_exec_t, qvd_sftp_t)
+
+	# The slave-channel socket is inherited on stdin/stdout from the
+	# client; stderr stays on the client terminal/log.
+	allow qvd_sftp_t unconfined_t:fd use;
+	allow qvd_sftp_t unconfined_t:tcp_socket { read write getattr getopt setopt shutdown };
+	allow qvd_sftp_t unconfined_t:unix_stream_socket { read write getattr };
+	allow qvd_sftp_t unconfined_t:process sigchld;
+')
+
+########################################
+#
+# Minimal runtime needs (libc/nss: getpwuid() at startup, locale)
+#
+
+auth_read_passwd(qvd_sftp_t)
+files_read_etc_files(qvd_sftp_t)
+miscfiles_read_localization(qvd_sftp_t)
+
+optional_policy(`
+	sssd_read_public_files(qvd_sftp_t)
+	sssd_stream_connect(qvd_sftp_t)
+')
+
+# stderr on the user pty; harmless, avoids noise
+userdom_use_user_ptys(qvd_sftp_t)
+
+########################################
+#
+# The point: generic user home content only
+#
+
+userdom_search_user_home_dirs(qvd_sftp_t)
+userdom_list_user_home_content(qvd_sftp_t)
+userdom_manage_user_home_content_dirs(qvd_sftp_t)
+userdom_manage_user_home_content_files(qvd_sftp_t)
+userdom_manage_user_home_content_symlinks(qvd_sftp_t)
+userdom_user_home_dir_filetrans_user_home_content(qvd_sftp_t, { dir file lnk_file })

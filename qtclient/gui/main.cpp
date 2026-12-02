@@ -1,308 +1,304 @@
-#include "mainwindow.h"
-#include "configloader.h"
-#include "commandlineparser.h"
-
 #include <QApplication>
 #include <QCommandLineParser>
-#include <QTextStream>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
-#include <QMessageBox>
 #include <QMap>
-#include <QDesktopServices>
-#include <QTranslator>
+#include <QMessageBox>
 #include <QSettings>
+#include <QTextStream>
+#include <QTranslator>
+#include <cstdlib>
 
 #include "helpers/pathtools.h"
 #include "qvdconnectionparameters.h"
-
 
 #ifdef Q_OS_UNIX
 #include <signal.h>
 #endif
 
-const QStringList TRANSLATION_DIRS{"i18n", "/usr/share/QVD_Client/i18n", "/usr/lib/qvd/share/QVD_Client/i18n"};
+#include <QEventLoop>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 
-// TODO: make this come from the build script
-//#define HAVE_SYSTEMD
+#include "commandlineparser.h"
+#include "configloader.h"
+#include "envloader.h"
+#include "guihelpers.h"
+#include "handleqvdclienturi.h"
+#include "helpers/pathtools.h"
+#include "mainwindow.h"
+#ifdef Q_OS_MACOS
+#include <QTimer>
+#include "backends/xserverlauncher.h"
+#include "macdock.h"
+#endif
+#include "qvdapi.h"
+#include "qvdclient.h"
+#include "qvdconnectionparameters.h"
 
-#if defined(Q_OS_LINUX) && defined(HAVE_SYSTEMD)
-#include <systemd/sd-journal.h>
+#if defined(Q_OS_LINUX)
+const QStringList TRANSLATION_DIRS{"i18n", "/usr/share/QVD_Client/i18n", "/usr/lib/qvd/share/QVD_Client/i18n", "i18n"};
+#elif defined(Q_OS_WIN)
+const QStringList TRANSLATION_DIRS{"translations", "C:/Program Files/QVDProject/QVD_Client/translations"};
+#elif defined(Q_OS_MACOS)
+// El directorio dentro de la .app (Contents/Resources/i18n) se añade en loadTranslations().
+const QStringList TRANSLATION_DIRS{"i18n"};
 #endif
 
-QFile log_file;
-QTextStream log_stream;
-QTextStream out_stream(stdout, QIODevice::WriteOnly);
-QTextStream err_stream(stderr, QIODevice::WriteOnly);
+// Implementation of helpers is after all includes and global variables
 
-
-enum Action {
-    None,
-    Disconnect,
-    Terminate
-};
-
-void LogHandler(QtMsgType type, const QMessageLogContext &context, const QString &msg) {
-
-
-#if defined(Q_OS_LINUX) && defined(HAVE_SYSTEMD)
-    QByteArray utf_msg = msg.toUtf8();
-
-    QByteArray arg_file = QString("CODE_FILE=%1").arg(context.file).toUtf8();
-    QByteArray arg_line = QString("CODE_LINE=%1").arg(context.line).toUtf8();
-    QByteArray arg_func = QString("CODE_FUNC=%1").arg(context.function).toUtf8();
-
-    //QString::number(context.line).toUtf8();
-    int ret = 0;
-    int journald_level = 0;
-
-
-    switch(type) {
-    case QtDebugMsg   : journald_level = LOG_DEBUG; break;
-    case QtInfoMsg    : journald_level = LOG_INFO; break;
-    case QtWarningMsg : journald_level = LOG_WARNING; break;
-    case QtCriticalMsg: journald_level = LOG_CRIT; break;
-    case QtFatalMsg:    journald_level = LOG_EMERG; break;
+#ifdef Q_OS_MACX
+// La app lleva su propio servidor X (Contents/Helpers/QVD X Server.app), que el cliente arranca y
+// para con cada sesion (XServerLauncher), de modo que ya no hace falta DISPLAY ni XQuartz.
+// Solo si el bundle se hizo sin servidor propio se busca un X ya en marcha.
+bool checkMacXQuartz() {
+    const QString bundled = QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../Helpers/QVD X Server.app/Contents/MacOS/X11.bin");
+    if (QFileInfo(bundled).isExecutable()) {
+        qInfo() << "Running on MacOS with the bundled X server" << bundled;
+        return false;
     }
-
-    ret = sd_journal_print_with_location( journald_level, arg_file.constData(), arg_line.constData(), arg_func.constData(), "%s", utf_msg.constData());
-    if ( ret != 0 ) {
-        err_stream << "sd_journal_print_with_location failed with error " << ret << "\n";
-        err_stream.flush();
+    if (!qEnvironmentVariableIsEmpty("DISPLAY") || QFileInfo::exists("/tmp/.X11-unix/X0")) {
+        qInfo() << "Running on MacOS without bundled X server, using the one running (DISPLAY =" << qgetenv("DISPLAY") << ")";
+        return false;
     }
+    qWarning() << "Running on MacOS without bundled X server and no X server is running";
+    QMessageBox msgbox;
+    msgbox.setWindowTitle("QVD Client");
+    msgbox.setText(QObject::tr("This QVD Client has no bundled X server and XQuartz is not running.\nClick Ok to go to the XQuartz website to download it."));
+    msgbox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
+    QMessageBox::StandardButton selection = static_cast<QMessageBox::StandardButton>(msgbox.exec());
+    qDebug() << "Selection made: " << selection;
+    if (selection == QMessageBox::StandardButton::Ok) {
+        QDesktopServices::openUrl(QString("https://www.xquartz.org"));
+        exit(0);
+    }
+    exit(1);
+    return true;
+}
 #endif
 
-    QString level;
-
-    switch(type) {
-    case QtDebugMsg   : level = " DEBUG"; break;
-    case QtInfoMsg    : level = " INFO "; break;
-    case QtWarningMsg : level = " WARN "; break;
-    case QtCriticalMsg: level = " CRIT "; break;
-    case QtFatalMsg:    level = " FATAL"; break;
-    }
-
-    QDateTime now = QDateTime::currentDateTime();
-
-#if QT_VERSION >= QT_VERSION_CHECK(5, 7, 0)
-    log_stream << now.toString(Qt::ISODateWithMs) << level << " [" << context.file << ":" << context.line << "] " << msg << "\n";
-    err_stream << now.toString(Qt::ISODateWithMs) << level << " [" << context.file << ":" << context.line << "] " << msg << "\n";
-#else
-    log_stream << now.toString(Qt::ISODate) << level << " [" << context.file << ":" << context.line << "] " << msg << "\n";
-    err_stream << now.toString(Qt::ISODate) << level << " [" << context.file << ":" << context.line << "] " << msg << "\n";
-#endif
-
-    // Avoid Qt::endl, which is missing in Qt 5.11 used on the Pi
-    log_stream.flush();
-    err_stream.flush();
+void setupAndShowMainWindow(MainWindow &w, QVDConnectionParameters *params, const CommandLineParser::MiscParameters &misc_params) {
+    w.setConnectionParms(params);
+    w.setMiscParameters(misc_params);
+    w.show();
 }
 
-int main(int argc, char *argv[])
-{
-    QDir dir  = QDir::root();
-    dir.mkpath(PathTools::getLogDir());
-
-    QDir log_dir(PathTools::getLogDir());
-
-    log_file.setFileName(log_dir.filePath("client.log"));
-    if (!log_file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Append)) {
-        err_stream << "Failed to open log file " << log_file.fileName();
+#ifdef Q_OS_MACOS
+#include <mach-o/dyld.h>
+#include <limits.h>
+#include <stdlib.h>
+// Dentro de una .app, apunta Qt a Contents/PlugIns ANTES de que nada toque
+// QLibraryInfo/QCoreApplication (la QApplication aun no existe y
+// applicationDirPath() no sirve). Sin esto Qt falla con "could not load the
+// Qt platform plugin cocoa in ''" (#138).
+static void setBundlePluginPath() {
+    char exe[PATH_MAX], real[PATH_MAX];
+    uint32_t size = sizeof(exe);
+    if (_NSGetExecutablePath(exe, &size) != 0 || !realpath(exe, real)) {
+        return;
     }
-    log_stream.setDevice(&log_file);
+    QString plugins = QFileInfo(QString::fromLocal8Bit(real)).absolutePath() + "/../PlugIns";
+    if (QFileInfo(plugins).isDir()) {
+        qputenv("QT_PLUGIN_PATH", QDir::cleanPath(plugins).toLocal8Bit());
+    }
+}
+#endif
 
-    qInstallMessageHandler(LogHandler);
+int main(int argc, char *argv[]) {
+#ifdef Q_OS_MACOS
+    setBundlePluginPath();
+#endif
+    // Must run before setupLogging(): PathTools::getLogDir() relies on
+    // QStandardPaths, which resolves against these org/app identifiers.
+    // Organization renamed from "Qindel" to "QVDProject" (qvd-client-qt#79,
+    // qvd-client-qt#102): mirrors the umbrella-project naming used by e.g.
+    // Qt Creator ("QtProject", not "The Qt Company") -- room for future
+    // QVD-related tools to share config infrastructure, distinct from the
+    // vendor name. Deliberately NOT calling setOrganizationDomain(): on
+    // macOS/iOS the domain takes precedence over organizationName for the
+    // QSettings path (CFPreferences uses reverse-DNS), so setting it to
+    // "qindel.com" here would make macOS resolve to a different identity
+    // ("qindel.com") than Linux/Windows ("QVDProject") -- exactly the kind
+    // of cross-platform inconsistency this rename is meant to remove.
+    // Nothing else in this repo reads organizationDomain().
+    QCoreApplication::setOrganizationName("QVDProject");
+    QCoreApplication::setApplicationName("QVD_Client");
+    QCoreApplication::setApplicationVersion(QStringLiteral(QVD_VERSION_FULL));
+#ifndef Q_OS_MACOS
+    // Force ini file usage on Windows (original intent of this call, see
+    // git history: "Force usage of ini file on Windows") instead of the
+    // Registry. Was previously applied unconditionally, which meant macOS
+    // also lost QSettings::NativeFormat and saved its connection settings
+    // as a Linux/XDG-style .ini instead of ~/Library/Preferences/*.plist
+    // (qvd-client-qt#79 Bug 1).
+    //
+    // Kept forced on Linux too, NOT left to NativeFormat: verified in this
+    // repo's own Linux build that NativeFormat's *default* UserScope file
+    // is QVD_Client.conf, not QVD_Client.ini -- a real filename/behavior
+    // change existing Linux deployments (see #102) rely
+    // on. Only macOS is carved out here.
+    QSettings::setDefaultFormat(QSettings::Format::IniFormat);
+#endif
+
+    setupLogging();
+    QTextStream out_stream(stdout, QIODevice::WriteOnly);
+    QTextStream err_stream(stderr, QIODevice::WriteOnly);
+
+    logMaskedCommandLine(argc, argv);
 
     qInfo() << "Client started";
 #ifdef QT_NO_DEBUG_OUTPUT
     qInfo() << "Debug output disabled at compile time";
 #endif
-
     qRegisterMetaType<QVDConnectionParameters::ConnectionSpeed>();
-
-
-    // Defaults used by QSettings
-    QCoreApplication::setOrganizationName("Qindel");
-    QCoreApplication::setOrganizationDomain("qindel.com");
-    QCoreApplication::setApplicationName("QVD Client");
-
     qSetMessagePattern("[%{type}] (%{file}:%{line}) %{message}");
-
+    bool forced_offscreen = false;
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACX)
+    // QApplication's constructor connects to the X server (xcb platform
+    // plugin) and aborts if it can't -- before we ever get to check
+    // whether the request was something headless like --help-all,
+    // --list-vms or --connect-to-vm (issue #112). Thin clients are
+    // routinely administered over plain SSH with no DISPLAY, so force the
+    // offscreen platform in that case instead of crashing. Only when the
+    // caller hasn't already picked a platform themselves (QT_QPA_PLATFORM
+    // set) -- an explicit choice there is left alone either way.
+    if (qEnvironmentVariableIsEmpty("DISPLAY") && qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") &&
+        qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+        forced_offscreen = true;
+    }
+#endif
     QApplication a(argc, argv);
 
-    QVDConnectionParameters params = ConfigLoader::loadConnectionParameters();
-    NXErrorCommandData nxerr;
-    CommandLineParser::MiscParameters misc_params;
-
-
-    auto &parser = CommandLineParser::getInstance();
-    auto retval = parser.parse(params, nxerr, misc_params);
-
+    // Install the translator before anything that builds user-facing
+    // strings -- CommandLineParser::getInstance() below constructs its
+    // singleton (and all its _t()-translated option descriptions/help
+    // text) on first call and caches it for the process lifetime. Loading
+    // translations after that point (as before) meant --help/--help-all
+    // and the CLI option descriptions were always in English regardless
+    // of QLocale, no matter the system's language (qvd-client-qt#113
+    // follow-up).
     QTranslator translator;
-    bool translation_loaded = false;
-
-    for(QString dir : TRANSLATION_DIRS) {
-	    qDebug() << "Trying to load translation for" << QLocale() << "from" << dir;
-        if ( translator.load(QLocale(), "QVD_Client", "_", dir) ) {
-            qInfo() << "Loaded translation for" << QLocale() << "from" << dir;
-            qApp->installTranslator(&translator);
-            translation_loaded = true;
-            break;
-        }
-    }
-
+    bool translation_loaded = loadTranslations(translator, &a);
     if (!translation_loaded) {
         qWarning() << "Failed to load translation for" << QLocale();
     }
 
+    QVDConnectionParameters *params = ConfigLoader::loadConnectionParameters();
+    qDebug() << "Loaded connection parameters (after ini):" << *params;
+    // Load environment variables (override ini, but can be overridden by CLI)
+    EnvLoader::loadEnv(params);
+    qDebug() << "Loaded connection parameters (after env):" << *params;
 
+    // If only one argument and it's a qvdclient:// URI, use it and skip CLI
+    int uriExitCode = handleQvdClientUriIfPresent(argc, argv, params);
+    if (uriExitCode >= 0) {
+        qDebug() << "main(): handleQvdClientUriIfPresent returned exit code:" << uriExitCode;
+        return uriExitCode;
+    }
 
-
+    NXErrorCommandData nxerr;
+    CommandLineParser::MiscParameters misc_params;
+    auto &parser = CommandLineParser::getInstance();
+    int retval = CommandLineParser::CommandLineOk;
+    retval = handleCommandLine(params, nxerr, misc_params, parser);
+    qDebug() << "Params after parsing command line parameters:" << *params;
     QMap<QMessageBox::Button, Action> button_action_map;
-
-    if ( nxerr.isComplete() ) {
-        qInfo() << "Showing message of type " << nxerr.Type << " with title " << nxerr.Caption << ", content " << nxerr.Message;
-
-        QMessageBox msgBox;
-        msgBox.setText(nxerr.Message);
-
-        // OSX ignores this, not a bug. Required by macOS guidelines.
-        msgBox.setWindowTitle(nxerr.Caption);
-
-        switch(nxerr.Type) {
-            case NXErrorCommandData::DialogType::Unknown:
-            case NXErrorCommandData::DialogType::OK:
-                msgBox.setStandardButtons(QMessageBox::Ok);
-                msgBox.setIcon(QMessageBox::Information);
-
-                button_action_map.insert(QMessageBox::Ok, Action::Terminate);
-                break;
-            case NXErrorCommandData::DialogType::Error:
-                msgBox.setStandardButtons(QMessageBox::Ok);
-                msgBox.setIcon(QMessageBox::Warning);
-
-                button_action_map.insert(QMessageBox::Ok, Action::Terminate);
-                break;
-            case NXErrorCommandData::DialogType::YesNo:
-                msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-                msgBox.setIcon(QMessageBox::Question);
-
-                button_action_map.insert(QMessageBox::Yes, Action::Terminate);
-                break;
-            case NXErrorCommandData::DialogType::YesNoSuspend:
-                msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-                msgBox.addButton("Suspend", QMessageBox::ApplyRole);
-                msgBox.setIcon(QMessageBox::Question);
-
-                button_action_map.insert(QMessageBox::Yes, Action::Terminate);
-                button_action_map.insert(QMessageBox::NoButton, Action::Disconnect);
-                break;
-            case NXErrorCommandData::DialogType::Panic:
-                msgBox.setStandardButtons(QMessageBox::Ok);
-                msgBox.setIcon(QMessageBox::Critical);
-
-                button_action_map.insert(QMessageBox::Ok, Action::Terminate);
-                break;
-            case NXErrorCommandData::DialogType::Pulldown:
-                msgBox.setStandardButtons(QMessageBox::Ok);
-                msgBox.setIcon(QMessageBox::Question);
-
-                button_action_map.insert(QMessageBox::Ok, Action::Terminate);
-                break;
-            case NXErrorCommandData::DialogType::Quit:
-                msgBox.setStandardButtons(QMessageBox::Ok);
-                msgBox.setIcon(QMessageBox::Question);
-
-                button_action_map.insert(QMessageBox::Ok, Action::Terminate);
-                break;
-
+    if (nxerr.isComplete()) {
+        if (forced_offscreen) {
+            // This path shows a real modal dialog for the user to click
+            // (nxagent's reconnect/disconnect prompt) -- forcing offscreen
+            // would make it wait forever for an interaction nobody can
+            // give it. Fail loudly instead of hanging silently.
+            err_stream << "Error: no DISPLAY available, cannot show the connection dialog." << Qt::endl;
+            err_stream.flush();
+            return 1;
         }
-
-        QMessageBox::StandardButton selection = static_cast<QMessageBox::StandardButton>(msgBox.exec());
-        qDebug() << "Selection made: " << selection;
-
-        if ( button_action_map.contains(selection)) {
-            qDebug() << "Will execute action" << button_action_map[selection] << "on PID" << nxerr.ParentPID;
-
-            if ( nxerr.ParentPID != 0 ) {
-#ifdef Q_OS_UNIX
-                switch(button_action_map[selection]) {
-                case Action::Disconnect:
-                    qInfo() << "Sending SIGHUP to " << nxerr.ParentPID;
-                    kill(nxerr.ParentPID, SIGHUP);
-                    break;
-                case Action::Terminate:
-                    qInfo() << "Sending SIGTERM to " << nxerr.ParentPID;
-                    kill(nxerr.ParentPID, SIGTERM);
-                    break;
-                default:
-                    qWarning() << "No action to perform";
-                    /* nothing */
-                    break;
-                }
-#else
-                qWarning() << "Actions not implemented on this OS";
-#endif
-            } else {
-                qWarning() << "Can't execute action without a PID";
-            }
-        }
-
-        qDebug() << "Exit: NX message done";
-        exit(0);
+        handleNxError(nxerr, button_action_map);
+        return 0;
     }
-
-    switch (retval) {
-    case CommandLineParser::CommandLineOk:
-        // nothing
-        break;
-    case CommandLineParser::CommandLineError:
-        out_stream << parser.getError();
-        out_stream << parser.getHelp();
-        out_stream.flush();
-        qDebug() << "Exit: command line parse error";
-        exit(1);
-        break;
-    case CommandLineParser::CommandLineHelpRequested:
-        out_stream << parser.getHelp();
-        out_stream.flush();
-        qDebug() << "Exit: help command";
-        exit(0);
-        break;
-    case CommandLineParser::CommandLineVersionRequested:
-        out_stream << "0.1";
-        qDebug() << "Exit: version command";
-        exit(0);
-    }
-
 #ifdef Q_OS_MACX
-    if(qEnvironmentVariableIsEmpty("DISPLAY")) {
-        qWarning() << "Running on MacOS with $DISPLAY set, XQuartz is not installed";
-        QMessageBox msgbox;
-        msgbox.setWindowTitle("QVD Client");
-        msgbox.setText("QVD Client requires XQuartz for its functionality.\n"
-                       "Click Ok to go to the XQuartz website to download it.");
-
-        msgbox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
-        QMessageBox::StandardButton selection = static_cast<QMessageBox::StandardButton>(msgbox.exec());
-        qDebug() << "Selection made: " << selection;
-
-        if ( selection == QMessageBox::StandardButton::Ok ) {
-            QDesktopServices::openUrl(QString("https://www.xquartz.org"));
-            exit(0);
-        }
-
-        exit(1);
-    } else {
-        qInfo() << "Running on MacOS, DISPLAY is set to " << qgetenv("DISPLAY") << ", all good.";
-    }
+    if (checkMacXQuartz())
+        return 0;
 #endif
-
+    switch (retval) {
+        case CommandLineParser::CommandLineOk:
+            break;
+        case CommandLineParser::CommandLineError:
+            err_stream << parser.getError() << Qt::endl;
+            err_stream.flush();
+            qDebug() << "Exit: command line parse error";
+            return 1;
+        case CommandLineParser::CommandLineHelpRequested:
+            out_stream << parser.getHelp();
+            out_stream.flush();
+            qDebug() << "Exit: help command";
+            return 0;
+        case CommandLineParser::CommandLineHelpAllRequested:
+            out_stream << parser.getHelp();
+            out_stream.flush();
+            qDebug() << "Exit: help command";
+            return 0;
+        case CommandLineParser::CommandLineVersionRequested:
+            out_stream << QCoreApplication::applicationVersion() << Qt::endl;
+            qDebug() << "Exit: version command";
+            return 0;
+        case CommandLineParser::CommandLineListVMs:
+            qDebug() << "ListVMs with parameters:" << *params;
+            return runListVMs(params);
+        case CommandLineParser::CommandLineListApplications:
+            qDebug() << "ListApplications with parameters:" << *params;
+            return runListApplications(params);
+        case CommandLineParser::CommandLineConnectToVM:
+            qDebug() << "ConnectToVM with parameters:" << *params;
+            return runConnectToVM(params);
+        case CommandLineParser::CommandLinePing:
+            qDebug() << "Ping with parameters:" << *params;
+            return runPing(params);
+        case CommandLineParser::CommandLineStopVm:
+            qDebug() << "StopVm with parameters:" << *params;
+            return runStopVm(params);
+        case CommandLineParser::CommandLineAuthenticateUser:
+            qDebug() << "AuthenticateUser with parameters:" << *params;
+            return runAuthenticateUser(params);
+        case CommandLineParser::CommandLineCreateAuthToken:
+            qDebug() << "CreateAuthToken with parameters:" << *params;
+            return runCreateAuthToken(params);
+    }
+    if (forced_offscreen) {
+        // Fell through to the interactive GUI (no CLI operation matched)
+        // with no real DISPLAY -- showing it under the offscreen platform
+        // would just hang a.exec() forever with nothing visible to
+        // anyone. Fail loudly instead (issue #112).
+        err_stream << "Error: no DISPLAY available. Use a headless option "
+                       "(--help-all, --list-vms, --connect-to-vm, ...) or run with a graphical session."
+                    << Qt::endl;
+        err_stream.flush();
+        return 1;
+    }
     MainWindow w;
-    w.setConnectionParms(params);
-    w.setMiscParameters(misc_params);
-    w.show();
+    qDebug() << "Params before showing window, parameters:" << *params;
 
+    setupAndShowMainWindow(w, params, misc_params);
+#ifdef Q_OS_MACOS
+    // Clic en el icono de QVD con una sesion abierta: traer al frente el servidor X de la sesion y
+    // restaurar sus ventanas minimizadas (el Dock del servidor X no se ve; la cara de la app es QVD).
+    // El manejador de "reabrir" se instala con el bucle ya en marcha (AppKit instala el suyo antes).
+    QTimer::singleShot(1000, &a, []() {
+        macInstallDockReopenHandler([]() { XServerLauncher::raiseActiveSession(); });
+    });
+    // Lo mismo al activar QVD con Cmd+Tab (o al mostrarla tras Cmd+H en la sesion): sin esto la
+    // sesion minimizada u oculta solo volvia con el clic en el Dock. Sin sesion no hace nada.
+    // Sin sesion, la ventana principal si esta minimizada (durante la sesion esta oculta).
+    QObject::connect(&a, &QGuiApplication::applicationStateChanged, &a, [&w](Qt::ApplicationState state) {
+        if (state != Qt::ApplicationActive)
+            return;
+        if (w.isVisible() && w.isMinimized())
+            w.bringToFront();
+        XServerLauncher::raiseActiveSession();
+    });
+#endif
     return a.exec();
 }
-
-

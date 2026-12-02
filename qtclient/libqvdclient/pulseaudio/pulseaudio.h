@@ -116,6 +116,8 @@ public slots:
     void socketDisconnected();
     void socketError(QLocalSocket::LocalSocketError err);
 
+    void pactlInfoFinished(int exitCode, QProcess::ExitStatus exitStatus);
+
 
 protected:
     QStringList getLines(QString &buffer, const QString &new_data);
@@ -124,6 +126,15 @@ protected:
 
     bool m_using_existing_process = false;
     int m_pid = 0;
+
+    // Only used when m_using_existing_process is true: talking to a
+    // foreign/system audio server via `pactl` instead of the classic
+    // module-cli-protocol socket, which PipeWire's pulse-compat layer
+    // doesn't implement (qvd-client-qt#61).
+    QString m_pactl_path;
+    bool m_existing_connected = false;
+    bool m_daemon_ready = false;   // macOS: demonio propio arrancado (sin modulo CLI)
+    QProcess m_pactl_process;
 
     QTimer       m_connection_timer;
     QLocalSocket m_pulse_socket;

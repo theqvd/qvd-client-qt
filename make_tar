@@ -1,6 +1,6 @@
 #!/bin/bash
-VERSION=4.2
-
+basedir=$(readlink -f $(dirname $0))
+VERSION=$($basedir/get_version $@)
 FILENAME="qvd-client-qt_${VERSION}"
 DIRNAME="qvd-client-qt-${VERSION}"
 

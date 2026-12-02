@@ -1,7 +1,11 @@
 
 param (
 	[switch]$Verbose=$false,
-	[switch]$NoUpload=$false
+	[switch]$NoUpload=$false,
+	# PROTOTYPE (#121): build a self-contained, no-installer .zip instead of
+	# the QtIFW .exe. Reuses the exact same compile + "data" staging steps as
+	# the normal build; only what happens to that staging folder differs.
+	[switch]$Portable=$false
 )
 
 
@@ -17,7 +21,7 @@ $CertificateThumbprint = "77084494d76d635a8700a6405a9adb8781604522" # SSL.com EV
 
 $Certificate = Get-ChildItem cert:\CurrentUser\My -CodeSigningCert | Where-Object { $_.Thumbprint -eq "$CertificateThumbprint" }
 
-if ( ! $Certificate ) {
+if ( !$Certificate -and !$NoSign ) {
 	Throw "Failed to find certificate $CertificateThumbprint"
 }
 
@@ -151,7 +155,12 @@ if ( ! $Env:VCINSTALLDIR ) {
 $QT_BIN_PATH="$QT_DIR\$QT_VER\$QT_COMPILER\bin"
 #$COMPILER_BIN_PATH="$QT_DIR\Qt\Tools\COMPILER\bin"
 $QT_INSTALLER_BIN_PATH="$QT_DIR\Tools\QtInstallerFramework\4.1\bin"
-$SSL_BIN_PATH="$QT_DIR\Tools\OpenSSL\Win_x64\bin"
+# OpenSSL 1.1.1w compilada con VS2019 (installer\openssl\make-openssl.ps1);
+# la de Qt\Tools\OpenSSL importa MSVCR100.dll, que un Windows limpio no trae.
+$SSL_BIN_PATH = if ($env:QVD_OPENSSL_DIR) { $env:QVD_OPENSSL_DIR } else { "C:\openssl-1.1.1w" }
+foreach ($dll in "libssl-1_1-x64.dll","libcrypto-1_1-x64.dll") {
+	if (!(Test-Path "$SSL_BIN_PATH\$dll")) { throw "Falta $SSL_BIN_PATH\$dll -- ejecutar installer\openssl\make-openssl.ps1" }
+}
 $WINDEPLOYQT="$QT_DIR\$QT_VER\msvc2019_64\bin\windeployqt.exe"
 
 # This is where CMake will find the Qt5 .cmake config files
@@ -162,9 +171,8 @@ $env:PATH="$QT_BIN_PATH;$COMPILER_BIN_PATH;$QT_INSTALLER_BIN_PATH;$QT_DIR\Tools\
 $git_ver = git describe HEAD --tags
 $git_commit = git rev-parse HEAD
 
-if ( $git_ver[0] -eq "v" ) {
-	$git_ver = $git_ver.substring(1)
-}
+# Etiquetas "v4.3.0" o "QVD-4.3.0": se quita el prefijo.
+$git_ver = $git_ver -replace '^(v|QVD-)',''
 
 # git describe generates stuff like:
 # 4.3.0-2-g4efb2d5
@@ -236,22 +244,27 @@ Write-Host -ForegroundColor blue -NoNewLine "Build    : "
 Write-Host "$Env:QVD_BUILD"
 
 
-$subj=$Certificate.Subject.Split(",")[0].Replace("CN=","").Replace('"','')
-$issuer=$Certificate.Issuer.Split(",")[0].Replace("CN=","").Replace('"','')
-$valid=$Certificate.NotAfter
+if (!$NoSign) {
+	$subj=$Certificate.Subject.Split(",")[0].Replace("CN=","").Replace('"','')
+	$issuer=$Certificate.Issuer.Split(",")[0].Replace("CN=","").Replace('"','')
+	$valid=$Certificate.NotAfter
 
-Write-Host -ForegroundColor blue -NoNewLine "Cert     : "
-Write-Host "$subj (Valid until $valid)"
-Write-Host -ForegroundColor blue -NoNewLine "Issued by: "
-Write-Host "$issuer"
-Write-Host ""
+	Write-Host -ForegroundColor blue -NoNewLine "Cert     : "
+	Write-Host "$subj (Valid until $valid)"
+	Write-Host -ForegroundColor blue -NoNewLine "Issued by: "
+	Write-Host "$issuer"
+	Write-Host ""
+}
 
 $build_dir = New-TemporaryDirectory
 Set-Location -Path "$build_dir"
 
 # msvc experiment:
 # -D CMAKE_C_COMPILER=cl CMAKE_CXX_COMPILER=cl
-cmake  "${PSScriptRoot}\..\qtclient" -G Ninja
+# Ninja es un generador de una sola configuracion: sin CMAKE_BUILD_TYPE el
+# build cae a Debug y enlaza los runtimes de depuracion (MSVCP140D, VCRUNTIME140D,
+# Qt5Cored), que un Windows limpio no trae -> hay que fijar Release explicitamente.
+cmake  "${PSScriptRoot}\..\qtclient" -G Ninja -DCMAKE_BUILD_TYPE=Release
 
 if ( $LastExitCode -gt 0 ) {
 	throw "cmake failed with status $LastExitCode !"
@@ -272,9 +285,10 @@ if ( Test-Path "packages\com.qindel.qvd\data" ) {
 }
 
 
-$junk = New-Item -Path "packages\com.qindel.qvd"      -Name "data"    -ItemType Directory
-$junk = New-Item -Path "packages\com.qindel.qvd\data" -Name "bin"     -ItemType Directory
-$junk = New-Item -Path "packages\com.qindel.qvd\data" -Name "scripts" -ItemType Directory
+$junk = New-Item -Path "packages\com.qindel.qvd"      -Name "data"         -ItemType Directory
+$junk = New-Item -Path "packages\com.qindel.qvd\data" -Name "bin"          -ItemType Directory
+$junk = New-Item -Path "packages\com.qindel.qvd\data" -Name "scripts"      -ItemType Directory
+$junk = New-Item -Path "packages\com.qindel.qvd\data" -Name "translations" -ItemType Directory
 
 
 $data = "packages\com.qindel.qvd\data"
@@ -283,14 +297,26 @@ $data_abspath = Resolve-Path -Path $data
 Write-Host "Copying build files..."
 Copy-Item -Path "..\LICENSE"                             -Destination "$data\LICENSE.txt"
 Copy-Item -Path "$build_dir\gui\*.exe"                   -Destination "$data"
+Copy-Item -Path "$build_dir\gui\i18n\*.qm"               -Destination "$data\translations\" -Recurse
 Copy-Item -Path "$build_dir\libqvdclient\*.dll"          -Destination "$data"
+# Privileged USB helper service (performs usbipd bind/unbind without UAC).
+Copy-Item -Path "$build_dir\qvdusbhelper.exe"            -Destination "$data"
 
 Write-Host "Copying dependencies..."
 Copy-Item -Path "$FilesPath\pulseaudio"                  -Destination "$data" -Recurse
 Copy-Item -Path "$FilesPath\vcxsrv"                      -Destination "$data" -Recurse
+& "$PSScriptRoot\add-concrt140.ps1" -Dir "$data"
 Copy-Item -Path "$ExtFiles\nx\*"                         -Destination "$data\bin\" -Recurse
+& "$PSScriptRoot\strip-nx.ps1" -Dir "$data"
 Copy-Item -Path "$FilesPath\win-sftp-server.exe"         -Destination "$data"
-Copy-Item -Path "$FilesPath\redist\*.exe"                -Destination "$data"
+if (!$Portable) {
+	# Redistributable installers only make sense for the elevated QtIFW
+	# path (installMSI()/installVCRedist() in installscript.qs consume and
+	# delete them). A portable build never runs an installer, so shipping
+	# them would just be dead weight in the .zip.
+	Copy-Item -Path "$FilesPath\redist\*.exe"                -Destination "$data"
+	Copy-Item -Path "$FilesPath\redist\*.msi"                -Destination "$data"
+}
 Copy-Item -Path "$SSL_BIN_PATH\libcrypto*"               -Destination "$data"
 Copy-Item -Path "$SSL_BIN_PATH\libssl*"                  -Destination "$data"
 Copy-Item -Path "install_scripts\*"                      -Destination "$data\scripts\"
@@ -319,14 +345,83 @@ if ( $LastExitCode -gt 0 ) {
 	throw "windeployqt failed with status $LastExitCode !"
 }
 
-
-Header "Signing"
-
-$binaries = Get-ChildItem -Path $data -Filter '*.exe' -Recurse -ErrorAction SilentlyContinue -Force
-foreach ($bin in $binaries) {
-	$signature = Sign $bin.FullName
+if ($Portable) {
+	# windeployqt deja vc_redist.x64.exe (instalador con UAC que nadie ejecuta
+	# en un portable): en su lugar, runtime de VC++ app-local junto al .exe.
+	Remove-Item "$data\vc_redist.x64.exe" -ErrorAction SilentlyContinue
+	$crt = Get-ChildItem "C:\Program Files (x86)\Microsoft Visual Studio\2019\*\VC\Redist\MSVC\*\x64\Microsoft.VC142.CRT\vcruntime140.dll" |
+		Sort-Object FullName | Select-Object -Last 1
+	if (!$crt) { throw "No se encuentra el Redist de VC++ 2019 (Microsoft.VC142.CRT)" }
+	foreach ($dll in "vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll","msvcp140_1.dll") {
+		Copy-Item "$($crt.DirectoryName)\$dll" "$data\"
+	}
+	& "$PSScriptRoot\check-deps.ps1" -Dir "$data"
+	if ($LastExitCode -gt 0) { throw "check-deps: hay DLL importadas que ni van en el paquete ni son de Windows" }
 }
 
+
+if (!$NoSign) {
+	Header "Signing"
+
+	$binaries = Get-ChildItem -Path $data -Filter '*.exe' -Recurse -ErrorAction SilentlyContinue -Force
+	foreach ($bin in $binaries) {
+		$signature = Sign $bin.FullName
+	}
+}
+
+if ($Portable) {
+	# PROTOTYPE (#121): no installer at all. Ship the same self-contained
+	# "$data" staging folder that binarycreator would otherwise wrap, plus an
+	# empty "Data" subfolder -- its mere presence is what PathTools::
+	# appDataRoot() (qtclient/libqvdclient/helpers/pathtools.cpp) checks to
+	# switch config/log/pulseaudio storage from %LOCALAPPDATA% to right next
+	# to the executable. No admin rights, no registry, no Program Files.
+	#
+	# Known limitation, not yet solved here: USB pass-through needs the
+	# QvdUsbHelper service (LocalSystem), which this build never registers --
+	# see #119/#120. It only works portable if that service was already
+	# deployed on the host by IT.
+	Header "Packaging portable build"
+
+	$junk = New-Item -Path "$data" -Name "Data" -ItemType Directory -Force
+	# Placeholder: sin un fichero dentro, "Data" no entra en el .zip,
+	# appDataRoot() no lo ve tras descomprimir y el modo portable no se activa.
+	$junk = New-Item -Path "$data\Data" -Name ".keep" -ItemType File -Force
+
+	if ("$Env:QVD_DEV_RELEASE") {
+		$portable_name = "qvd-client-portable-${git_ver}-${Env:QVD_BUILD}"
+	} else {
+		$portable_name = "qvd-client-portable-${git_ver}"
+	}
+	$portable_zip = "$PSScriptRoot\${portable_name}.zip"
+
+	if (Test-Path $portable_zip) {
+		Remove-Item $portable_zip -Force
+	}
+	# Entradas con "/" (Compress-Archive y ZipFile.CreateFromDirectory de
+	# PowerShell 5.1 las guardan con "\", fuera del estándar zip)
+	Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+	$root = (Resolve-Path $data).Path.TrimEnd('\')
+	$za = [IO.Compression.ZipFile]::Open($portable_zip, 'Create')
+	Get-ChildItem $root -Recurse -File | ForEach-Object {
+		$rel = $_.FullName.Substring($root.Length + 1).Replace('\', '/')
+		[void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $_.FullName, $rel)
+	}
+	$za.Dispose()
+
+	$portable_hash = (Get-FileHash $portable_zip).Hash
+	$portable_mb = [math]::round( (Get-Item $portable_zip).Length / 1MB, 2 )
+
+	Header "Build completed"
+	Write-Host -ForegroundColor blue -NoNewLine "Portable zip: "
+	Write-Host "$portable_zip"
+	Write-Host -ForegroundColor blue -NoNewLine "Size        : "
+	Write-Host "$portable_mb MiB"
+	Write-Host -ForegroundColor blue -NoNewLine "SHA256      : "
+	Write-Host "$portable_hash"
+
+	exit 0
+}
 
 
 Header "Generating installer config"
@@ -356,7 +451,9 @@ if ( $LastExitCode -gt 0 ) {
 }
 
 
-$installer_signature = Sign $installer_file
+if (!$NoSign) {
+	$installer_signature = Sign $installer_file
+}
 
 $installer_hash = (Get-FileHash $installer_file).Hash
 $installer_mb = [math]::round( (Get-Item $installer_file).Length / 1MB, 2 )

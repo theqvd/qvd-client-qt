@@ -1,5 +1,10 @@
+qvd-client-qt (5.1-0) unstable; urgency=medium
+
+  * Packaging for version 5.1.0
+
+ -- QVD Team <qvd@qindel.com>  Wed, 23 Jul 2025 00:00:00 +0000
 qvd-client-qt (4.2-0) unstable; urgency=medium
 
   * Initial release
 
- -- QVD Team <qvd@indel.com>  Tue, 10 Nov 2020 15:24:44 +0000
+ -- QVD Team <qvd@qindel.com>  Tue, 10 Nov 2020 15:24:44 +0000

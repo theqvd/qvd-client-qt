@@ -1,0 +1,23 @@
+upstream=https://github.com/ArcticaProject/nx-libs
+branch=3.6.x
+commit=58d42b6edf3b08c34878448ca0153cede91463cf
+target_version=3.5.99.27
+
+RECONCILIADO 2026-08-29: el nxproxy.exe realmente en uso hoy (external/nx/,
+usado tanto en la validación del MSI como en el Portable publicado) reporta
+en runtime "NXPROXY - Version 3.5.99.26" (verificado con `nxproxy.exe -v`),
+NO 3.5.99.27 como se pretendía. No es un simple desfase de versión: entre
+el commit de la release 3.5.99.26 (0e2b7971) y el de 3.5.99.27 (0965c768,
+= 58d42b6e) hay varios cientos de commits de desarrollo real, incluyendo:
+
+- "nxcomp: Support Cygwin64" (46258974) — soporte explícito para la
+  plataforma exacta que usamos (Cygwin de 64 bits en Windows).
+- Reescritura completa del manejo del portapapeles (decenas de commits
+  "Clipboard.c: ..."), funcionalidad ya observada activa en logs de sesión
+  reales (winClipboardThreadProc, OS maintains clipboard viewer chain).
+- Varios fixes de randr, X2go, y manejo de eventos.
+
+ACCIÓN PENDIENTE: recompilar nxproxy.exe desde el commit 58d42b6e (pin de
+arriba) y sustituir el binario actual en todas las builds (Windows con y sin USB,
+Portable publicado, staging del MSI) — no vale con renombrar/asumir que ya
+está actualizado.

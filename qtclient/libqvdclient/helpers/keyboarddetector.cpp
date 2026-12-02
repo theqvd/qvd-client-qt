@@ -2,7 +2,7 @@
 #include <QDebug>
 
 
-#ifdef USE_LIB_X11_KEYBOARD_DETECTION
+#if defined(USE_LIB_X11_KEYBOARD_DETECTION) && !defined(Q_OS_MACOS)
 //Q_OS_UNIX
 #include <X11/Xlib.h>
 #include <X11/Intrinsic.h>
@@ -63,8 +63,75 @@ QString get_windows_error() {
 }
 #endif
 
+#ifdef Q_OS_MACOS
+#include <Carbon/Carbon.h>   // Text Input Sources (TIS)
+#include <QHash>
+#include <QStringList>
+
+static QString cfString(CFStringRef s)
+{
+    if (!s) return QString();
+    char buf[256];
+    if (CFStringGetCString(s, buf, sizeof(buf), kCFStringEncodingUTF8)) {
+        return QString::fromUtf8(buf);
+    }
+    return QString();
+}
+
+// Distribucion de teclado de macOS -> nombre de distribucion XKB (lo que espera el servidor en
+// "qvd.client.keyboard=pc105/<distribucion>", igual que el cliente de Windows: modelo pc105).
+static QString macKeyboardLayout()
+{
+    static const QHash<QString, QString> by_id{
+        {"Spanish", "es"}, {"Spanish-ISO", "es"}, {"Catalan", "es"}, {"LatinAmerican", "latam"},
+        {"US", "us"}, {"ABC", "us"}, {"USInternational-PC", "us"}, {"Colemak", "us"}, {"Dvorak", "us"},
+        {"Australian", "us"}, {"British", "gb"}, {"British-PC", "gb"}, {"Irish", "ie"}, {"IrishExtended", "ie"},
+        {"German", "de"}, {"Austrian", "at"}, {"Swiss", "ch"}, {"SwissFrench", "ch"}, {"SwissGerman", "ch"},
+        {"French", "fr"}, {"French-PC", "fr"}, {"Belgian", "be"}, {"Canadian-CSA", "ca"}, {"Canadian", "ca"},
+        {"Italian", "it"}, {"Italian-Pro", "it"}, {"Portuguese", "pt"}, {"Brazilian", "br"}, {"Brazilian-ABNT2", "br"},
+        {"Dutch", "nl"}, {"Swedish", "se"}, {"Swedish-Pro", "se"}, {"Norwegian", "no"}, {"Danish", "dk"},
+        {"Finnish", "fi"}, {"Russian", "ru"}, {"RussianWin", "ru"}, {"Polish", "pl"}, {"PolishPro", "pl"},
+        {"Czech", "cz"}, {"Turkish", "tr"}, {"Turkish-QWERTY-PC", "tr"}, {"Japanese", "jp"}, {"Hungarian", "hu"},
+        {"Greek", "gr"}, {"Ukrainian", "ua"}, {"Romanian", "ro"},
+    };
+    static const QHash<QString, QString> by_lang{
+        {"en", "us"}, {"ja", "jp"}, {"sv", "se"}, {"da", "dk"}, {"nb", "no"}, {"cs", "cz"}, {"el", "gr"},
+        {"uk", "ua"}, {"ko", "kr"}, {"zh", "cn"},
+    };
+    QString layout = "us";
+    TISInputSourceRef src = TISCopyCurrentKeyboardLayoutInputSource();
+    if (!src) {
+        qWarning() << "TISCopyCurrentKeyboardLayoutInputSource returned null, using pc105/us";
+        return "pc105/" + layout;
+    }
+    QString id = cfString(static_cast<CFStringRef>(TISGetInputSourceProperty(src, kTISPropertyInputSourceID)));
+    QString lang;
+    CFArrayRef langs = static_cast<CFArrayRef>(TISGetInputSourceProperty(src, kTISPropertyInputSourceLanguages));
+    if (langs && CFArrayGetCount(langs) > 0) {
+        lang = cfString(static_cast<CFStringRef>(CFArrayGetValueAtIndex(langs, 0))).section('-', 0, 0);
+    }
+    CFRelease(src);
+    const QString name = id.section('.', -1);
+    if (by_id.contains(name)) {
+        layout = by_id.value(name);
+    } else if (!lang.isEmpty()) {
+        layout = by_lang.value(lang, lang);
+    }
+    qInfo() << "macOS keyboard layout input source:" << id << "language:" << lang << "-> XKB layout:" << layout;
+    return "pc105/" + layout;
+}
+#endif
+
 QString KeyboardDetector::getKeyboardLayout() {
-#ifdef USE_LIB_X11_KEYBOARD_DETECTION
+#ifdef Q_OS_MACOS
+    // El servidor X de macOS (XQuartz) usa códigos de tecla propios del Mac: un mapa XKB de PC
+    // (pc105/es) aplicado en nxagent desordena el teclado (Borrar -> coma, Control -> 8). "query"
+    // hace que nxagent copie el mapa del servidor X local, como hacía el cliente NX para macOS.
+    // La distribución detectada solo se registra en el log.
+    macKeyboardLayout();
+    return "query";
+#endif
+#if defined(USE_LIB_X11_KEYBOARD_DETECTION) && !defined(Q_OS_MACOS)
     Display *disp = nullptr;
 
      int format;

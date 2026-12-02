@@ -1,1 +1,3 @@
-usr/lib*
+usr/lib/*/libqvdclient.so*
+usr/lib/qvd
+etc/apparmor.d

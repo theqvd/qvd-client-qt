@@ -1,13 +1,11 @@
 #!/bin/bash
-
+set -x
 DISTRO=$1
+shift
 BUILD_CLIENT=1
 set -e
 
-# Sign rpms
-gpg --import /files/qvd-pub.gpg
-gpg --import /files/qvd-secret.gpg
-echo "%_gpg_name Quality Virtual Desktop <qvd@qindel.com>" > /root/.rpmmacros
+# RPMs are signed at the end by /keys/sign_rpms (key from QVD_SIGNING_KEY_FILE, see packaging/signing_args)
 
 if [ -n "$BUILD_NX" ] ; then
 	cp -v /files/nx-libs.spec            /root/rpmbuild/SPECS/
@@ -21,21 +19,71 @@ if [ -n "$BUILD_NX" ] ; then
 fi
 
 if [ -n "$BUILD_CLIENT" ] ; then
-	cp -v /files/qvd-client.spec /root/rpmbuild/SPECS/
-	cp -v /files/qvd-client-qt*  /root/rpmbuild/SOURCES/
-        cp -v /files/README.md /files/LICENSE /root/rpmbuild/BUILD/
+	 cp -v /files/qvd-client.spec /root/rpmbuild/SPECS/
+	 cp -v /files/qvd-client-qt*  /root/rpmbuild/SOURCES/
+	 cp -v /files/README.md /files/LICENSE /root/rpmbuild/BUILD/
 
-	export PATH=/usr/lib64/qt5/bin/:$PATH
-	rpmbuild -ba /root/rpmbuild/SPECS/qvd-client.spec
+	 # Extract source tarball to temp dir
+	 tempdir=$(mktemp -d)
+	 tarball=$(ls /files/qvd-client-qt*.tar*)
+	 tar -xf "$tarball" -C "$tempdir"
+	 sourcedir=$(find "$tempdir" -maxdepth 1 -type d -name 'qvd-client*' | head -n 1)
+	 cp -v /files/README.md /files/LICENSE $tempdir/
 
-	if [ "$DISTRO" == "{sles12sp2}" ] ; then
-	   cp -v /files/libqt5-qtcharts.spec /root/rpmbuild/SPECS/
-	   rpmbuild -ba /root/rpmbuild/SPECS/libqt5-qtcharts.spec
-	fi
+	 # Get version from get_version
+	 export SRCDIR="$sourcedir"
+	 qvd_version=$(/files/get_version $@)
 
-	mkdir -p /out/client
-	cp -RdpvL /root/rpmbuild/RPMS  /out/client/
-	cp -RdpvL /root/rpmbuild/SRPMS /out/client/
+	 # Derive git commit (short) if available inside the tarball (sourcedir contains .git? If not, accept env var injected by outer build)
+	 if [ -d "$SRCDIR/.git" ]; then
+	     git_commit=$(git -C "$SRCDIR" rev-parse --short HEAD || true)
+	 else
+	     git_commit=${GIT_COMMIT:-}
+	 fi
+	 # Build the RPM release suffix: fixed packaging revision "1.0" + git commit short hash.
+	 if [ -n "$git_commit" ]; then
+	     release_suffix="1.0.g${git_commit}"
+	 else
+	     release_suffix="1.0"
+	 fi
+	 # Update spec file macro for qvd_version and optional qvd_release_suffix
+	 sed -i "s/^%global qvd_version .*/%global qvd_version $qvd_version/" /root/rpmbuild/SPECS/qvd-client.spec
+	 if grep -q '^%global qvd_release_suffix' /root/rpmbuild/SPECS/qvd-client.spec; then
+	     sed -i "s|^%global qvd_release_suffix .*|%global qvd_release_suffix .$release_suffix|" /root/rpmbuild/SPECS/qvd-client.spec
+	 else
+	     # ensure macro exists before Release line expansion
+	     sed -i "1i %global qvd_release_suffix .$release_suffix" /root/rpmbuild/SPECS/qvd-client.spec
+	 fi
+	 echo "Using qvd_release_suffix=.$release_suffix" >&2
 
-        find /out -name *.rpm -exec rpm --addsign {} \;
+	 # Embed the real release version in the compiled binary. CMakeLists.txt
+	 # only honors QVD_VERSION_MAJOR/MINOR/REVISION (it unconditionally
+	 # rebuilds QVD_VERSION_FULL from those three) — mirrors what
+	 # installer/build.ps1 already does on Windows. The sed above only fixes
+	 # the RPM package metadata (%global qvd_version), not what gets
+	 # compiled into the binary.
+	 if [[ "$qvd_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+	     export QVD_VERSION_MAJOR="${BASH_REMATCH[1]}"
+	     export QVD_VERSION_MINOR="${BASH_REMATCH[2]}"
+	     export QVD_VERSION_REVISION="${BASH_REMATCH[3]}"
+	 fi
+
+	 export PATH=/usr/lib64/qt5/bin/:$PATH
+	 ls /root/rpmbuild/SOURCES/
+	 if [ $# -gt 0 ]; then \
+	   rpmbuild -ba --define "_topdir /root/rpmbuild" --define "QVD_CMAKE_EXTRA_FLAGS $@" /root/rpmbuild/SPECS/qvd-client.spec; \
+	 else \
+	   rpmbuild -ba --define "_topdir /root/rpmbuild" /root/rpmbuild/SPECS/qvd-client.spec; \
+	 fi
+
+	 if [ "$DISTRO" == "{sles12sp2}" ] ; then
+		 cp -v /files/libqt5-qtcharts.spec /root/rpmbuild/SPECS/
+		 rpmbuild -ba --define "_topdir /root/rpmbuild" /root/rpmbuild/SPECS/libqt5-qtcharts.spec
+	 fi
+
+	 mkdir -p /out/client
+	 cp -RdpvL /root/rpmbuild/RPMS  /out/client/
+	 cp -RdpvL /root/rpmbuild/SRPMS /out/client/
+
+	 bash /keys/sign_rpms /out
 fi

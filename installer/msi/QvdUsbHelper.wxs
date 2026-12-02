@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  PROTOTIPO (#119) — sin compilar ni validar aún contra WiX Toolset real
+  (no había WiX instalado en la VM 502 a la fecha de este prototipo). No dar
+  por bueno el XML hasta compilarlo con `wix build` y corregir lo que
+  falle — ver installer/msi/README.md.
+
+  Instala únicamente el servicio privilegiado QvdUsbHelper (LocalSystem) y
+  el grupo local "QVD USB Users" que necesita para su pipe ACL-restringido,
+  replicando exactamente los mismos comandos que ya usa
+  installscript.qs::setupUsbHelperService() (QtIFW), para no introducir un
+  segundo comportamiento divergente del ya validado.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="QVD USB Helper"
+           Manufacturer="Qindel Group"
+           Version="$(var.QvdUsbHelperVersion)"
+           UpgradeCode="9f0c1e9a-6f2f-4b8e-9b3d-9b0f6b6e6a11"
+           Language="1033"
+           Codepage="1252"
+           InstallerVersion="500">
+
+    <SummaryInformation Description="QVD USB Helper Service" />
+    <MajorUpgrade DowngradeErrorMessage="Ya hay instalada una versión más reciente de QVD USB Helper." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- ProgramFiles64Folder, not ProgramFilesFolder: the latter resolves
+         to Program Files (x86) regardless of arch, since Platform isn't
+         a Package attribute in v4/v5 anymore (the arch comes from
+         "wix build -arch x64" instead), but the directory still has to be
+         picked explicitly. -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="QINDELDIR" Name="QVDProject">
+        <Directory Id="INSTALLFOLDER" Name="QVD Client Helper" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="QVD USB Helper" Level="1">
+      <ComponentRef Id="HelperExe" />
+    </Feature>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="HelperExe" Guid="9f0c1e9a-0000-4b8e-9b3d-9b0f6b6e6a11">
+        <File Id="QvdUsbHelperExe" Source="$(var.QvdUsbHelperExePath)" KeyPath="yes" />
+
+        <!--
+          Mismos parámetros que sc.exe create en setupUsbHelperService():
+          binPath=helper.exe, start=auto, obj=LocalSystem.
+        -->
+        <ServiceInstall Id="QvdUsbHelperService"
+                         Name="QvdUsbHelper"
+                         DisplayName="QVD USB Helper"
+                         Description="QVD privileged USB/IP helper (bind/unbind without UAC)"
+                         Type="ownProcess"
+                         Start="auto"
+                         Account="LocalSystem"
+                         ErrorControl="normal" />
+
+        <ServiceControl Id="QvdUsbHelperServiceControl"
+                         Name="QvdUsbHelper"
+                         Start="install"
+                         Stop="both"
+                         Remove="uninstall"
+                         Wait="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <!--
+      WiX no tiene un elemento nativo "crear grupo local", así que se
+      replica setupUsbHelperService() tal cual: mismos dos comandos net.exe
+      localgroup que ya usa el instalador QtIFW hoy. Return="ignore" porque
+      "el grupo ya existe" (exit code 2) es un resultado tolerado allí y
+      debe serlo aquí también.
+    -->
+    <SetProperty Id="CreateUsbGroup"
+                 Value="&quot;net.exe&quot; localgroup &quot;QVD USB Users&quot; /add /comment:&quot;QVD USB helper authorized users&quot;"
+                 Before="CreateUsbGroup"
+                 Sequence="execute" />
+    <CustomAction Id="CreateUsbGroup"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Return="ignore"
+                  Impersonate="no" />
+
+    <!--
+      Confirmado compilando e instalando de verdad en la VM 502 (Windows en
+      español): "net.exe localgroup <grupo> Users /add" falla con "No existe
+      el usuario o grupo global: Users", en Windows localizado a español
+      el grupo integrado "Users" se llama "Usuarios" para net.exe (aunque
+      Get-LocalGroup/PowerShell siguen resolviendo el SID). Con
+      Return="ignore" este fallo pasaba desapercibido: el grupo "QVD USB
+      Users" se creaba pero quedaba sin miembros, silenciosamente.
+
+      El propio installscript.qs de producción (setupUsbHelperService(), ya
+      fusionado) tiene el mismo patrón net.exe localgroup ... Users /add,
+      mismo bug ahí, sin confirmar aún si con las mismas consecuencias
+      (su Return code aceptado es {0,2}, y net.exe devuelve 1, así que
+      probablemente aborta la instalación en vez de fallar en silencio;
+      pendiente de reportar aparte, es código de producción, no de este
+      prototipo).
+
+      Fix aquí: usar el SID bien conocido del grupo integrado "Users"
+      (S-1-5-32-545, independiente de idioma) vía PowerShell en vez de
+      net.exe con el nombre localizado.
+    -->
+    <SetProperty Id="AddUsersToUsbGroup"
+                 Value="&quot;powershell.exe&quot; -NoProfile -Command &quot;Add-LocalGroupMember -Group 'QVD USB Users' -Member (Get-LocalGroup -SID 'S-1-5-32-545')&quot;"
+                 Before="AddUsersToUsbGroup"
+                 Sequence="execute" />
+    <CustomAction Id="AddUsersToUsbGroup"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Return="ignore"
+                  Impersonate="no" />
+
+    <SetProperty Id="RemoveUsbGroup"
+                 Value="&quot;net.exe&quot; localgroup &quot;QVD USB Users&quot; /delete"
+                 Before="RemoveUsbGroup"
+                 Sequence="execute" />
+    <CustomAction Id="RemoveUsbGroup"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec"
+                  Execute="deferred"
+                  Return="ignore"
+                  Impersonate="no" />
+
+    <InstallExecuteSequence>
+      <Custom Action="CreateUsbGroup" After="InstallFiles" Condition="NOT Installed" />
+      <Custom Action="AddUsersToUsbGroup" After="CreateUsbGroup" Condition="NOT Installed" />
+      <Custom Action="RemoveUsbGroup" After="StopServices" Condition="Installed AND (REMOVE=&quot;ALL&quot;)" />
+    </InstallExecuteSequence>
+
+  </Package>
+</Wix>

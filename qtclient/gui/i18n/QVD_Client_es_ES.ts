@@ -44,17 +44,13 @@
         <translation>Conectar</translation>
     </message>
     <message>
-        <source>Username</source>
-        <translation type="vanished">Usuario</translation>
-    </message>
-    <message>
         <location line="-64"/>
         <source>Password</source>
         <translation>Contraseña</translation>
     </message>
     <message>
         <source>Second Factor</source>
-        <translation type="vanished">Segundo Factor</translation>
+        <translation>Segundo Factor</translation>
     </message>
     <message>
         <location line="+50"/>
@@ -79,17 +75,17 @@
     <message>
         <location line="+81"/>
         <source>Return</source>
-        <translation type="unfinished"></translation>
+        <translation>Volver</translation>
     </message>
     <message>
         <location line="+49"/>
         <source>Cancel the connection attempt</source>
-        <translation type="unfinished"></translation>
+        <translation>Cancelar el intento de conexión</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Cancel</source>
-        <translation type="unfinished">Cancelar</translation>
+        <translation>Cancelar</translation>
     </message>
     <message>
         <location line="+10"/>
@@ -197,12 +193,8 @@ Build: N/A</translation>
     </message>
     <message>
         <location line="+18"/>
-        <source>&lt;a href=&quot;http://theqvd.com&quot;&gt;© 2021 Qindel Group&lt;/a&gt;</source>
-        <translation>&lt;a href=&quot;http://theqvd.com&quot;&gt;© 2022 Qindel Group&lt;/a&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;a href=&quot;http://theqvd.com&quot;&gt;© 2022 Qindel Group&lt;/a&gt;</source>
-        <translation type="vanished">&lt;a href=&quot;http://theqvd.com&quot;&gt;© 2022 Qindel Group&lt;/a&gt;</translation>
+        <source>&lt;a href=&quot;http://theqvd.com&quot;&gt;© 2025 Qindel Group&lt;/a&gt;</source>
+        <translation>&lt;a href=&quot;http://theqvd.com&quot;&gt;© 2025 Qindel Group&lt;/a&gt;</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="-168"/>
@@ -214,7 +206,7 @@ Por favor, configure el servidor.</translation>
     <message>
         <source>Failed to connect to QVD at %1:%2
 %3</source>
-        <translation type="vanished">Fallo de conexión a QVD en %1:%2
+        <translation>Fallo de conexión a QVD en %1:%2
 %3</translation>
     </message>
     <message>
@@ -279,6 +271,18 @@ Por favor, configure el servidor.</translation>
         <translation>Ejecución desde código fuente
 </translation>
     </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>Conectando…</translation>
+    </message>
+    <message>
+        <source>Starting the VM...</source>
+        <translation>Arrancando la VM…</translation>
+    </message>
+    <message>
+        <source>Opening the session...</source>
+        <translation>Abriendo la sesión…</translation>
+    </message>
 </context>
 <context>
     <name>SSLErrorDialog</name>
@@ -322,24 +326,80 @@ Por favor, configure el servidor.</translation>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
+    <message>
+        <source>Server certificate</source>
+        <translation>Certificado del servidor</translation>
+    </message>
+    <message>
+        <source>Severity</source>
+        <translation>Gravedad</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>Error</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Media</translation>
+    </message>
+    <message>
+        <source>The certificate is self-signed and untrusted</source>
+        <translation>El certificado está autofirmado y no es de confianza</translation>
+    </message>
+    <message>
+        <source>The root certificate of the chain is self-signed and untrusted</source>
+        <translation>El certificado raíz de la cadena está autofirmado y no es de confianza</translation>
+    </message>
+    <message>
+        <source>The root CA certificate is not trusted for this purpose</source>
+        <translation>La CA raíz del certificado no es de confianza para este uso</translation>
+    </message>
+    <message>
+        <source>The issuer certificate could not be found</source>
+        <translation>No se encuentra el certificado del emisor</translation>
+    </message>
+    <message>
+        <source>No certificates could be verified</source>
+        <translation>No se ha podido verificar ningún certificado</translation>
+    </message>
+    <message>
+        <source>The certificate has expired</source>
+        <translation>El certificado ha caducado</translation>
+    </message>
+    <message>
+        <source>The certificate is not yet valid</source>
+        <translation>El certificado todavía no es válido</translation>
+    </message>
+    <message>
+        <source>The host name did not match any of the valid hosts for this certificate</source>
+        <translation>El nombre del servidor no coincide con ninguno de los del certificado</translation>
+    </message>
+    <message>
+        <source>The certificate has been revoked</source>
+        <translation>El certificado ha sido revocado</translation>
+    </message>
+    <message>
+        <source>The root CA certificate is marked to reject the specified purpose</source>
+        <translation>La CA raíz del certificado está marcada para rechazar este uso</translation>
+    </message>
 </context>
 <context>
     <name>TotpEnrollment</name>
     <message>
         <source>Two factor authentication is required</source>
-        <translation type="vanished">Se requiere autenticación de dos factores</translation>
+        <translation>Se requiere autenticación de dos factores</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Either you or the system administrator enabled two factor authentication for your account.&lt;/p&gt;&lt;p&gt;Please scan the code shown below with your phone using Google Authenticator or a similar tool. Once that is done, enter the code generated by the app into t he &amp;quot;Second Factor&amp;quot; field. You can also enter the code below into your application by hand.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Usted o el administrador del sistema ha activado la autenticación de dos factores para su cuenta.&lt;/p&gt;&lt;p&gt;Por favor, escanee el código mostrado abajo con su movil, usando Google Authenticator o una aplicación similar. También puede introducir el código a mano si tiene problemas con la cámara. Una vez hecho esto, introduzca el código que genera la aplicación en el campo &amp;quot;Segundo Factór&amp;quot;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Usted o el administrador del sistema ha activado la autenticación de dos factores para su cuenta.&lt;/p&gt;&lt;p&gt;Por favor, escanee el código mostrado abajo con su movil, usando Google Authenticator o una aplicación similar. También puede introducir el código a mano si tiene problemas con la cámara. Una vez hecho esto, introduzca el código que genera la aplicación en el campo &amp;quot;Segundo Factór&amp;quot;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If you are having trouble logging in, the server&apos;s owner provided the following message:&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation type="vanished">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Si tiene problemas, el administrador del servidor ha proporcionado el siguiente mensaje de ayuda:&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Si tiene problemas, el administrador del servidor ha proporcionado el siguiente mensaje de ayuda:&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>(no message has been set)</source>
-        <translation type="vanished">(no hay mensaje establecido)</translation>
+        <translation>(no hay mensaje establecido)</translation>
     </message>
 </context>
 </TS>

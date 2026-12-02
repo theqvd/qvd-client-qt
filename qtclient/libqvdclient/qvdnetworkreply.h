@@ -6,8 +6,9 @@
 #include <QNetworkRequest>
 #include <QTcpSocket>
 #include <QObject>
+#include "qvdclient_global.h"
 
-class QVDNetworkReply : public QNetworkReply
+class LIBQVDCLIENT_EXPORT QVDNetworkReply : public QNetworkReply
 {
 	Q_OBJECT
 
@@ -18,6 +19,11 @@ private:
 	QTcpSocket &m_socket;
 	QByteArray m_buffer;
 	qint64 m_buffer_pos;
+
+	// Accumulator for byte-wise header line reading, see readLineBuffered()
+	QByteArray m_line;
+
+	bool readLineBuffered();
 
 
 	enum ReadState {

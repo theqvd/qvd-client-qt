@@ -1,0 +1,13 @@
+# Tunable for the qvd-sftp-server AppArmor profile.
+#
+# @{QVD_SHARE_ROOTS} lists the directory trees the QVD client is allowed to
+# share with a VM. The default (@{HOME}) allows any folder inside the
+# user's home. Hardened deployments can restrict this to one dedicated
+# directory, e.g.:
+#
+#   @{QVD_SHARE_ROOTS}=@{HOME}/QVD-Share
+#
+# Multiple space-separated values are allowed. After editing, reload:
+#   apparmor_parser -r /etc/apparmor.d/qvd-sftp-server
+
+@{QVD_SHARE_ROOTS}=@{HOME}

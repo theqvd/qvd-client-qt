@@ -9,44 +9,96 @@
 #include <QList>
 
 #include <QCoreApplication>
+#include <QStandardPaths>
 
 PathTools::PathTools()
 {
 
 }
 
+// Native per-OS app data root (org/app identity set in main.cpp before
+// setupLogging() runs): ~/.local/share/QVDProject/QVD_Client on Linux,
+// ~/Library/Application Support/QVDProject/QVD_Client on macOS,
+// %LOCALAPPDATA%/QVDProject/QVD_Client on Windows. Keeping every path under this
+// single root avoids the config/log/pulseaudio paths drifting apart per OS
+// (qvd-client-qt#76, qvd-client-qt#79).
+//
+// PROTOTYPE (#121, portable build): if a "Data" folder sits next to the
+// executable, treat this as a portable install (PortableApps.com
+// convention: presence of that folder is the signal, not a separate flag
+// file) and keep config/logs/pulseaudio state there instead of
+// %LOCALAPPDATA% — so the whole install stays self-contained on a USB
+// stick / network share and leaves nothing behind on the host machine.
+// Everything else (binary discovery in findBin(), pulseaudio/usb.ids
+// lookup) already prefers QCoreApplication::applicationDirPath() first, so
+// this was the only path in the codebase still hardcoded to a per-machine
+// location. Not yet validated end-to-end on real portable media.
+static QString appDataRoot()
+{
+    // setupLogging() llama aqui antes de crear la QApplication; en ese momento
+    // applicationDirPath() avisa y devuelve "" (y en macOS ademas fija las rutas
+    // de plugins de Qt sin mirar qt.conf, #138). Sin instancia no hay "Data" portable.
+    if (QCoreApplication::instance()) {
+        QDir appDir(QCoreApplication::applicationDirPath());
+        QString portableDataDir = appDir.filePath("Data");
+        if (QFileInfo(portableDataDir).isDir()) {
+            return portableDataDir;
+        }
+    }
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+}
+
 QString PathTools::getLogDir()
 {
-#ifdef Q_OS_UNIX
-    QString home = qgetenv("HOME");
-    return home + "/.local/share/qvd-client-qt/logs";
-#else
-    QString appdata = qgetenv("LOCALAPPDATA");
-    return appdata + "\\QVD Client Qt\\Logs";
-#endif
+    return QDir(appDataRoot()).filePath("logs");
 }
 
 QString PathTools::getPulseaudioHome()
 {
-#ifdef Q_OS_UNIX
-    QString home = qgetenv("HOME");
-    return home + "/.local/share/qvd-client-qt/pulseaudio";
-#else
-    QString appdata = qgetenv("LOCALAPPDATA");
-    return appdata + "\\QVD Client Qt\\PulseAudio\\Home";
-#endif
+    return QDir(appDataRoot()).filePath("pulseaudio");
 }
 
 QString PathTools::getPulseaudioStateDir()
 {
-#ifdef Q_OS_UNIX
-    QString home = qgetenv("HOME");
-    return home + "/.local/share/qvd-client-qt/pulseaudio-state";
-#else
-    QString appdata = qgetenv("LOCALAPPDATA");
-    return appdata + "\\QVD Client Qt\\PulseAudio\\State";
-#endif
+    return QDir(appDataRoot()).filePath("pulseaudio-state");
 }
+
+QString PathTools::getNxSessionDir()
+{
+    QString dir = QDir(appDataRoot()).filePath("nxsession");
+    QDir().mkpath(dir);
+    return dir;
+}
+
+#ifdef Q_OS_WIN
+QString PathTools::toNxProxyRootPath(const QString &nativePath)
+{
+    // nxproxy's own "-S root=..." argument parser (vendored, cygwin-linked,
+    // ~2021) breaks on a bare drive letter: "root=C:/foo" is misread as two
+    // separate tokens at the ':' (see qvd-client-qt#121 portable testing --
+    // it fails with "Can't identify NX port in string ':/foo'", as if ":/foo"
+    // were a second "host:port" positional argument). It has no trouble with
+    // Cygwin's own /cygdrive/<letter>/... convention instead, which needs no
+    // registry-based mount-table entry (unlike a bare POSIX path such as
+    // "/tmp", which nxproxy can only resolve against whichever Cygwin
+    // installation happens to be registered under
+    // HKCU\SOFTWARE\Cygwin\Installations for *this* directory -- an entry
+    // that is never created automatically, so a build copied/unzipped
+    // anywhere new starts out broken until someone notices and works around
+    // it by hand). /cygdrive/ works unconditionally, with zero setup, so we
+    // use it for the one path we hand to nxproxy ourselves.
+    QDir dir(nativePath);
+    QString absolute = QDir::toNativeSeparators(dir.absolutePath());
+    if (absolute.length() < 2 || absolute.at(1) != QLatin1Char(':')) {
+        qWarning() << "toNxProxyRootPath: expected a drive-letter path, got" << absolute;
+        return absolute;
+    }
+    QString driveLetter = absolute.left(1).toLower();
+    QString rest = absolute.mid(2);
+    rest.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    return QStringLiteral("/cygdrive/%1%2").arg(driveLetter, rest);
+}
+#endif
 
 QString PathTools::getPulseaudioModuleDir()
 {
@@ -90,17 +142,19 @@ QString PathTools::getPulseaudioBaseConfig()
         return QDir::toNativeSeparators( app_dir.absoluteFilePath("pulseaudio/default.pa")  );
     }
 
+    // Derived from the org/app identity set in main.cpp instead of a
+    // hardcoded "QVD Client Qt" literal (qvd-client-qt#79 Bug 3), so this
+    // install-dir search stays in sync automatically if that identity ever
+    // changes again.
+    const QString installSubdir = QCoreApplication::organizationName() + "/" + QCoreApplication::applicationName();
     QList<QDir> root_dirs{ QDir(qgetenv("PROGRAMFILES")), QDir(qgetenv("PROGRAMFILES(x86)")), QDir(QCoreApplication::applicationDirPath()) };
     for(auto dir : root_dirs ) {
         qDebug() << "Trying to find default.pa under " << dir;
 
-        if ( dir.exists("QVD Client Qt/pulseaudio/default.pa") ) {
+        const QString relPath = installSubdir + "/pulseaudio/default.pa";
+        if ( dir.exists(relPath) ) {
             qDebug() << "default.pa found in " << dir;
-            return QDir::toNativeSeparators( dir.absoluteFilePath("QVD Client Qt/pulseaudio/default.pa"));
-        }
-        if ( dir.exists("QVD Client/pulseaudio/default.pa") ) {
-            qDebug() << "default.pa found in " << dir;
-            return QDir::toNativeSeparators( dir.absoluteFilePath("QVD Client/pulseaudio/default.pa"));
+            return QDir::toNativeSeparators( dir.absoluteFilePath(relPath));
         }
 
     }
@@ -108,7 +162,30 @@ QString PathTools::getPulseaudioBaseConfig()
     qCritical() << "Failed to find default.pa";
     return "";
 #else
-    qCritical() << "Not implemented on this OS";
+    QDir app_dir(QCoreApplication::applicationDirPath());
+    qDebug() << "Trying to find default.pa under " << app_dir;
+
+    if ( app_dir.exists("pulseaudio/default.pa") ) {
+        qDebug() << "default.pa found in " << app_dir;
+        return QDir::toNativeSeparators( app_dir.absoluteFilePath("pulseaudio/default.pa")  );
+    }
+
+    QList<QDir> root_dirs{ QDir("/usr/lib/qvd/etc"), QDir(QCoreApplication::applicationDirPath()) };
+    for(auto dir : root_dirs ) {
+        qDebug() << "Trying to find default.pa under " << dir;
+
+        if ( dir.exists("default.pa") ) {
+            qDebug() << "default.pa found in " << dir;
+            return QDir::toNativeSeparators( dir.absoluteFilePath("default.pa"));
+        }
+        if ( dir.exists("pulseaudio/default.pa") ) {
+            qDebug() << "default.pa found in " << dir;
+            return QDir::toNativeSeparators( dir.absoluteFilePath("pulseaudio/default.pa"));
+        }
+
+    }
+
+    qCritical() << "Failed to find default.pa";
     return "";
 #endif
 }
@@ -130,12 +207,22 @@ QString PathTools::findBin(const QString &name, const QStringList dirs)
 
 
 #ifdef Q_OS_WIN
-    QStringList dirs_copy = dirs;
-    dirs_copy.append("QVD Client Qt");
-    dirs_copy.append("QVD Client Qt\\pulseaudio");
+    // The portable build and the MSIs put nxproxy.exe (and its Cygwin DLLs)
+    // under <app>\bin and the PulseAudio tools under <app>\pulseaudio, i.e.
+    // directly below the application folder, which the Program Files based
+    // lookup below never covers.
+    search_paths.append(app_dir.filePath("bin"));
+    search_paths.append(app_dir.filePath(name));
+    search_paths.append(app_dir.filePath("pulseaudio"));
 
-    dirs_copy.append("QVD Client");
-    dirs_copy.append("QVD Client\\pulseaudio");
+
+    // derived instead of hardcoded (qvd-client-qt#79 Bug 3).
+    const QString installSubdirWin = QCoreApplication::organizationName() + "/" + QCoreApplication::applicationName();
+    QStringList dirs_copy = dirs;
+    dirs_copy.append(installSubdirWin);
+    dirs_copy.append(installSubdirWin + "\\pulseaudio");
+
+    dirs_copy.append("usbipd-win");
 
     QList<QDir> root_dirs{ QDir(qgetenv("PROGRAMFILES")), QDir(qgetenv("PROGRAMFILES(x86)")), QDir(QCoreApplication::applicationDirPath()) };
 
@@ -157,8 +244,19 @@ QString PathTools::findBin(const QString &name, const QStringList dirs)
         }
     }
 #endif
+#ifdef Q_OS_MACOS
+    // Portable build (#138): QVD_Client.app lleva nxproxy (y pulseaudio) dentro
+    // de la propia .app, en Contents/MacOS (ya cubierto arriba) o en
+    // Contents/Resources/bin. Si estamos dentro de una .app no se busca en rutas
+    // fijas del sistema (Homebrew, /usr/local...), para no ejecutar un binario
+    // ajeno que sombree al que va firmado dentro de la app.
+    search_paths.append(app_dir.filePath("../Resources/bin"));
+    const bool inside_app_bundle = app_dir.absolutePath().endsWith(".app/Contents/MacOS");
+#else
+    const bool inside_app_bundle = false;
+#endif
 #ifdef Q_OS_UNIX
-    search_paths.append(QDir::current());
+  if (!inside_app_bundle) {
     search_paths.append(QDir("/usr/lib/qvd/bin"));
     search_paths.append(QDir("/usr/bin"));
     search_paths.append(QDir("/usr/local/bin"));
@@ -170,7 +268,21 @@ QString PathTools::findBin(const QString &name, const QStringList dirs)
     // OSX
     search_paths.append(QDir(qgetenv("HOME") + "/qvdlibs/nx/Contents/Resources/usr/lib/qvd/bin/"));
     search_paths.append(QDir("/opt/local/bin")); // OS
+    search_paths.append(QDir("/opt/homebrew/bin")); // Homebrew path over MacOS
     search_paths.append(QDir("/usr/libexec")); // OSX
+  } else {
+    // Dentro de la .app: si el binario no va en el bundle, solo el del sistema en /usr/libexec
+    // (protegido por SIP, nadie puede poner ahi otro). Es el caso de sftp-server (carpetas
+    // compartidas), que trae macOS y la app no lleva.
+    search_paths.append(QDir("/usr/libexec"));
+  }
+
+    // Last resort (dev convenience: running from a build directory). Tried
+    // last, and after any confined/trusted paths above, so a binary planted
+    // in an attacker-influenced cwd (e.g. sftp-server, confined by AppArmor/
+    // SELinux only when found at /usr/lib/qvd/bin) can't shadow the trusted
+    // copy.
+    search_paths.append(QDir::current());
 #endif
 
     for( QDir path : search_paths ) {

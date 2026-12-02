@@ -3,15 +3,68 @@
 #include <QDebug>
 
 #ifdef Q_OS_WIN32
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QJsonParseError>
+#include <QJsonArray>
+#include <QRegularExpression>
+#include <QRegularExpressionMatch>
+
+#include <iostream>
 #include <windows.h>
 #include <tchar.h>
 #include <setupapi.h>
 #include <initguid.h>
+#include <cfgmgr32.h>
 #include "helpers/pathtools.h"
 
 DEFINE_GUID(GUID_DEVINTERFACE_USB_DEVICE, 0xA5DCBF10L, 0x6530, 0x11D2, 0x90, 0x1F, 0x00, 0xC0, 0x4F, 0xB9, 0x51, 0xED);
+
+// Best-effort enrichment via the PnP config manager: manufacturer, hardware
+// ID and problem code (#31). Not available from `usbipd state` itself; the
+// device may have already been removed/rebound by the time we look it up, in
+// which case we just leave these fields at their defaults.
+static void enrichFromDevNode(USBDevice &dev, const QString &instanceId)
+{
+    if (instanceId.isEmpty())
+        return;
+
+    DEVINST devInst = 0;
+    if (CM_Locate_DevNodeW(&devInst, const_cast<DEVINSTID_W>(instanceId.toStdWString().c_str()),
+                            CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS) {
+        qDebug() << "enrichFromDevNode: CM_Locate_DevNode failed for" << instanceId;
+        return;
+    }
+
+    ULONG status = 0, problem = 0;
+    if (CM_Get_DevNode_Status(&status, &problem, devInst, 0) == CR_SUCCESS) {
+        dev.setProblemCode(static_cast<quint32>(problem));
+    }
+
+    wchar_t buf[512];
+    ULONG len = sizeof(buf);
+    if (CM_Get_DevNode_Registry_PropertyW(devInst, CM_DRP_MFG, nullptr, buf, &len, 0) == CR_SUCCESS) {
+        dev.setManufacturer(QString::fromWCharArray(buf));
+    }
+
+    len = sizeof(buf);
+    if (CM_Get_DevNode_Registry_PropertyW(devInst, CM_DRP_HARDWAREID, nullptr, buf, &len, 0) == CR_SUCCESS) {
+        // REG_MULTI_SZ: take the first (most specific) entry.
+        dev.setHardwareId(QString::fromWCharArray(buf));
+    }
+}
 #endif
 
+
+UsbDeviceList::~UsbDeviceList()
+{
+#ifdef Q_OS_WIN
+    if ( m_usbip_process.state() == QProcess::Running ) {
+        m_usbip_process.terminate();
+        m_usbip_process.waitForFinished(500);
+    }
+#endif
+}
 
 QDir UsbDeviceList::getDevicePath() const
 {
@@ -45,56 +98,122 @@ void UsbDeviceList::refresh() {
 #endif
 #ifdef WIN32
 
-    QString binary_path = PathTools::findBin("usbip");
+    QString binary_path = PathTools::findBin("usbipd");
     if ( binary_path.isEmpty() ) {
-        qCritical() << "Failed to find usbip binary";
-        emit updated(false);
+       qCritical() << "Failed to find usbip binary";
+       emit updated(false);
     } else {
 
-        m_usbip_process.execute(binary_path, QStringList{"list", "-p", "-l"});
+       QObject::connect(&m_usbip_process, &QProcess::started, this, &UsbDeviceList::processStarted);
+       QObject::connect(&m_usbip_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,  &UsbDeviceList::processFinished);
+       QObject::connect(&m_usbip_process, &QProcess::readyReadStandardError, this, &UsbDeviceList::processStderrReady);
+       QObject::connect(&m_usbip_process, &QProcess::readyReadStandardOutput, this, &UsbDeviceList::processStdoutReady);
+
+       m_usbip_process.setProgram(binary_path);
+       m_usbip_process.setArguments({"state"});
+       m_usbip_process.start();
     }
-#endif
-#if 0
-    // Left here for a later time, alternative win32 implementation
-    HDEVINFO                         devInfoHandle;
-    SP_DEVICE_INTERFACE_DATA         devIntData;
-    PSP_DEVICE_INTERFACE_DETAIL_DATA devIntDetailData;
-    SP_DEVINFO_DATA                  devData;
-
-    devInfoHandle = SetupDiGetClassDevs( &GUID_DEVINTERFACE_USB_DEVICE, NULL, 0, DIGCF_DEVICEINTERFACE | DIGCF_PRESENT );
-    if ( devInfoHandle == INVALID_HANDLE_VALUE ) {
-        qCritical() << "Failed to get handle for  GUID_DEVINTERFACE_USB_DEVICE";
-        return ret;
-    }
-
-    devIntData.cbSize = sizeof(devIntData);
-    DWORD index = 0;
-
-    SetupDiEnumDeviceInterfaces(devInfoHandle, NULL, &GUID_DEVINTERFACE_USB_DEVICE, index, &devIntData);
-    while( GetLastError() != ERROR_NO_MORE_ITEMS ) {
-        qInfo() << "Found interface " << index;
-
-        DWORD detail_size;
-        devData.cbSize = sizeof(devData);
-        SetupDiGetDeviceInterfaceDetail(devInfoHandle, &devIntData, NULL, 0, &detail_size, NULL);
-
-        devIntDetailData = (PSP_DEVICE_INTERFACE_DETAIL_DATA)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, detail_size);
-        devIntDetailData->cbSize = sizeof(*devIntDetailData);
-
-        if ( SetupDiGetDeviceInterfaceDetail(devInfoHandle, &devIntData, devIntDetailData, detail_size, &detail_size, &devData)) {
-            qInfo() << "Detail: " << devIntDetailData->DevicePath;
-            //devIntDetailData->
-        } else {
-            qCritical() << "Failed to get detail info for index " << index;
-        }
-
-        HeapFree(GetProcessHeap(), 0, devIntDetailData);
-
-        SetupDiEnumDeviceInterfaces(devInfoHandle, NULL, &GUID_DEVINTERFACE_USB_DEVICE, ++index, &devIntData);
-    }
-
 #endif
 }
+#ifdef WIN32
+void UsbDeviceList::processStarted()
+{
+	    qInfo() << "USBIP started";
+}
+
+void UsbDeviceList::processFinished(int exitCode, QProcess::ExitStatus exitStatus)
+{
+	    qInfo() << "USBIP exited with code " << exitCode << ", status " << exitStatus;
+}
+
+void UsbDeviceList::processStderrReady()
+{
+    if (!m_usbip_process.waitForStarted()) {
+        qDebug() << "Failed to get usb devices!!";
+        const QString error = m_usbip_process.readAllStandardError();
+
+        if (!error.isEmpty()) {
+            qDebug () << "Exit status: " << m_usbip_process.exitStatus() << ", Error: " << error;
+        }
+        return;
+    }
+}
+
+void UsbDeviceList::processStdoutReady()
+{
+        QByteArray data = m_usbip_process.readAllStandardOutput();
+        qInfo() << "USBIP OUT: " << data;
+
+        QJsonParseError jsonError;
+        QJsonDocument document = QJsonDocument::fromJson( data, &jsonError );
+
+        if( jsonError.error != QJsonParseError::NoError ) {
+              qCritical() << "fromJson failed: " << jsonError.errorString() << Qt::endl;
+        }
+
+        if( document.isObject() ) {
+            QJsonObject jsonObj = document.object();
+            const auto devices = jsonObj["Devices"];
+
+            QString windev;
+            QString busid;
+            QString desc;
+            QString instanceid;
+
+            m_devices.clear();
+            auto deviceArray = devices.toArray();
+
+            for (const auto& device: deviceArray) {
+                const auto obj = device.toObject();
+                busid      = obj.value("BusId").toString();
+                desc       = obj.value("Description").toString();
+                instanceid = obj.value("InstanceId").toString();
+
+                QUuid uuid;
+                if (!obj.value("PersistedGuid").isUndefined()) {
+                    uuid = QUuid::fromString(obj.value("PersistedGuid").toString());
+                }
+
+                USBDevice dev;
+
+                // An example instanceId is:
+                // USB\\VID_0951&PID_1643\\001CC0EC347CFC70671C2409
+                //
+                // We split this into parts:
+                //  USB                        -- Discard
+                //  VID_0951&PID_1643          -- USB Vendor and Product IDs
+                //  001CC0EC347CFC70671C2409   -- Serial. May not be the actual serial number
+
+                QStringList parts = instanceid.split("\\");
+                parts.removeFirst(); // Remove the "USB" part, useless
+                QString vidpid = parts.takeFirst();
+                QString serial = parts.takeFirst();
+
+                QRegularExpression reIds("VID_(\\d+)&PID_(\\d+)");
+                auto match = reIds.match(vidpid);
+                if ( match.hasMatch() ) {
+                    dev.setVendorId( match.captured(1).toInt() );
+                    dev.setProductId( match.captured(2).toInt() );
+                } else {
+                    qWarning() << "Failed to parse VID/PID part: " << vidpid;
+                }
+
+                dev.setBusnum(busid);
+                dev.setProduct(desc);
+                dev.setInstanceId(instanceid);
+                dev.setSerial(serial);
+
+                enrichFromDevNode(dev, instanceid);
+
+                m_devices.append(dev);
+            }
+        }
+
+        qInfo() << "Device list done.";
+        emit updated(true);
+}
+
+#endif
 
 QList<USBDevice> UsbDeviceList::getDevices()
 {

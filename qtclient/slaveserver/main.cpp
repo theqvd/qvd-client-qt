@@ -18,7 +18,7 @@ int main(int argc, char *argv[])
 
     httpServer.route("/", []() { return "Server ready.\n"; });
     httpServer.route("/ping", []() { return "Pong!\n"; });
-    httpServer.route("/version", []() { return "4.2\n"; });
+    httpServer.route("/version", []() { return "5.1\n"; });
 
     QObject::connect( &httpServer, &QHttpServer::missingHandler, [](const QHttpServerRequest &req, QTcpSocket *sock) {
         qCritical() << "Missing handler for request " << req;

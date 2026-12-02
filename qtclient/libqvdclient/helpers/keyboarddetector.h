@@ -12,15 +12,9 @@
  *
  * On \b{Linux} it requests the keyboard from the X server
  * On \b{Windows} it calls the WinAPI
- * On \b{OSX} it uses a hardcoded "empty/empty" value unless CMake is explicitly asked to build with libX11 support.
- *
- *
- * @note On OSX, there are two issues:
- *
- * * Linking to libX11 is somewhat troublesome, as it can link to Homebrew's library by accident, which causes
- * weird issues with OpenGL.
- * * It doesn't do much good anyway, since the check just returns empty/empty.
- *
+ * On \b{macOS} it reads the current keyboard layout input source (Text Input Sources, Carbon) and maps it to
+ * the XKB layout name ("pc105/es" for Spanish - ISO, as the Windows client sends "pc105/es"). It must be
+ * called from the main thread. The X server used to look at (XQuartz) only reports empty/empty.
  */
 
 class LIBQVDCLIENT_EXPORT KeyboardDetector

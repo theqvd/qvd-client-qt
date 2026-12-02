@@ -10,7 +10,7 @@ Homepage: https://qindel.com
 
 Package: libqvdclient
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, libqt5core5a, nxproxy (>= 3.5.99)
+Depends: ${shlibs:Depends}, ${misc:Depends}, libqt5core5a, nxproxy (>= 3.5.99), x11-xserver-utils
 Multi-Arch: same
 Pre-Depends: ${misc:Pre-Depends}
 Description: QVD Client library

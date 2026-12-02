@@ -8,6 +8,6 @@
     <Publisher>Qindel Group</Publisher>
 	<ProductUrl>https://theqvd.com</ProductUrl>
     <StartMenuDir>QVD</StartMenuDir>
-    <TargetDir>@ApplicationsDirUser@\QVD Client Qt</TargetDir>
-	<AdminTargetDir>@ApplicationsDir@\QVD Client Qt</AdminTargetDir>
+    <TargetDir>@ApplicationsDirUser@\QVDProject\QVD_Client</TargetDir>
+	<AdminTargetDir>@ApplicationsDir@\QVDProject\QVD_Client</AdminTargetDir>
 </Installer>

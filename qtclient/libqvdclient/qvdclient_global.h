@@ -5,7 +5,9 @@
 
 #include <QtCore/QtGlobal>
 
-#if defined(LIBQVDCLIENT_LIBRARY)
+#if defined(QVDCLIENT_STATIC)
+#   define LIBQVDCLIENT_EXPORT
+#elif defined(LIBQVDCLIENT_LIBRARY)
 #   define LIBQVDCLIENT_EXPORT Q_DECL_EXPORT
 #else
 #   define LIBQVDCLIENT_EXPORT Q_DECL_IMPORT

@@ -1,11 +1,13 @@
 FROM registry.suse.com/suse/sle15:15.2
 
 # Prepare system
-RUN zypper ar http://cpan-mirror.qindel.com/sles15-sp2/installer-full-Media1 installer-full-Media1
-RUN zypper ar http://cpan-mirror.qindel.com/sles15-sp2/installer-full-Media1/Module-Basesystem/ Module-Basesystem
-RUN zypper ar http://cpan-mirror.qindel.com/sles15-sp2/installer-full-Media1/Module-Development-Tools/ Module-Development-Tools
-RUN zypper ar http://cpan-mirror.qindel.com/sles15-sp2/installer-full-Media1/Module-Python2/ Module-Python2
-RUN zypper ar http://cpan-mirror.qindel.com/sles15-sp2/installer-full-Media1/Module-Desktop-Applications/ Module-Desktop-Applications
+ARG SLES_MEDIA_MIRROR
+RUN test -n "$SLES_MEDIA_MIRROR" || { echo "ERROR: --build-arg SLES_MEDIA_MIRROR (env QVD_SLES_MEDIA_MIRROR, SLES installation media mirror) is required" >&2; exit 1; }
+RUN zypper ar ${SLES_MEDIA_MIRROR}/sles15-sp2/installer-full-Media1 installer-full-Media1
+RUN zypper ar ${SLES_MEDIA_MIRROR}/sles15-sp2/installer-full-Media1/Module-Basesystem/ Module-Basesystem
+RUN zypper ar ${SLES_MEDIA_MIRROR}/sles15-sp2/installer-full-Media1/Module-Development-Tools/ Module-Development-Tools
+RUN zypper ar ${SLES_MEDIA_MIRROR}/sles15-sp2/installer-full-Media1/Module-Python2/ Module-Python2
+RUN zypper ar ${SLES_MEDIA_MIRROR}/sles15-sp2/installer-full-Media1/Module-Desktop-Applications/ Module-Desktop-Applications
 RUN zypper ar -G -K http://download.opensuse.org/repositories/openSUSE:/Backports:/SLE-15-SP2/standard/ Backports\ SLE-15-SP2
 RUN zypper ref && zypper update -y
 

@@ -19,6 +19,14 @@ URL:            https://github.com/ArcticaProject/nx-libs
 Source0:        https://github.com/ArcticaProject/nx-libs/archive/%{version}/%{name}-%{version}.tar.gz
 # Upstream commit 5ca9a6b1e0f51b3ff65d1b5d8010ec5a71432078
 Patch0:         nx-libs-FreeFontNames.patch
+# CANDIDATO A REVISION (qvd-client-qt#77): connect() bloqueante en
+# Proxy::handleNewGenericConnectionFromProxyTCP() (canales CUPS/SMB/media/HTTP)
+# congela el proceso nxproxy entero (~127s, tcp_syn_retries) y mata toda la
+# sesion NX cuando el servicio local (tipicamente CUPS) no responde.
+# Reproducido y validado en real: sin este patch la sesion completa muere a
+# los 130-280s con el puerto CUPS local bloqueado; con el patch, cada intento
+# falla limpio a los 10s (control->ChannelTimeout) y la sesion sigue viva.
+Patch1:         nx-libs-blocking-connect-timeout.patch
 
 BuildRequires:  autoconf
 BuildRequires:  automake

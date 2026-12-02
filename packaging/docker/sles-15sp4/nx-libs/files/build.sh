@@ -7,8 +7,5 @@ if [ $? -eq 0 ]; then
    cp -ar /var/lib/obs-build/home/abuild/rpmbuild/* /out/
 fi
 
-# Sign rpms
-gpg --import /root/qvd-pub.gpg
-gpg --import /root/qvd-secret.gpg
-echo "%_gpg_name Quality Virtual Desktop <qvd@qindel.com>" > /root/.rpmmacros
-find /out -name *.rpm -exec rpm --addsign {} \;
+# Sign rpms: key mounted under /keys by packaging/signing_args (unsigned without it)
+bash /keys/sign_rpms /out

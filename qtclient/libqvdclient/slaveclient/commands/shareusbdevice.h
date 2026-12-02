@@ -3,18 +3,17 @@
 
 #include <QObject>
 #include <QProcess>
+#include <QTcpSocket>
 
 #include "qvdslavecommand.h"
-
-#include "usbip/usbdevicelist.h"
+#include "socketforwarder.h"
 #include "usbip/usbdevice.h"
+#include "usbip/usbdevicelist.h"
 
-
-class ShareUSBDevice : public QVDSlaveCommand
-{
+class ShareUSBDevice : public QVDSlaveCommand {
     Q_OBJECT
 
-public:
+   public:
     typedef enum {
         OK,
         BinaryNotFound,
@@ -22,10 +21,12 @@ public:
         BindFailed
     } Error;
 
-
     ShareUSBDevice(const USBDevice &dev);
+    // Construct directly from a raw sysfs bus ID (e.g. "3-6.1.3.1")
+    explicit ShareUSBDevice(const QString &busid);
 
     virtual void run();
+    virtual void stop() override;  // Cleanup: release, unbind and rebind original driver
 
     QString usbipBinary() const { return m_usbip_command; }
 
@@ -36,23 +37,44 @@ public:
     QString busId() const;
     void setBusId(const QString &busId);
 
-private slots:
+    bool export_usbip_device_to_socket(const QString &busid, int sock_fd);
+
+   private slots:
     void processFinished(int exitCode, QProcess::ExitStatus exitStatus);
     void http_finished();
 
-private:
+   private:
     void setError(const Error &error) { m_error = error; }
+    void captureOriginalDriver();
+    // Prepare and send initial "devid speed" line, reading busnum/devnum/speed from sysfs using m_busid.
+    // Returns true on success, false on failure. No signals emitted; caller handles errors.
+    bool sendDeviceInfo(int sock_fd);
 
     QString m_busid = "";
-    QString m_usbip_command = "/usr/lib/qvd/bin/qvd-client-slaveclient-usbip";
+    QString m_usbip_command = "/usr/bin/usbip";
     Error m_error;
+
+    // Original driver name (e.g. "usbhid", "uvcvideo") captured before unbinding.
+    QString m_originalDriver;
+    bool m_exported = false;  // Set true once usbip_sockfd written successfully
+    bool m_stopped = false;   // Idempotent stop guard
 
     // QProcess may emit events during destruction, such as handling the last messages emitted by the process.
     // The last declared member will be the first to be destroyed, so QProcess has to be last here, ensuring
     // the rest of the class is still there to deal with any last-time events.
     QProcess m_usbip_process;
+
+#ifdef Q_OS_WIN
+    QTcpSocket m_usbip_socket;
+    SocketForwarder *m_forwarder;
+
+   private slots:
+    void socketConnected();
+    void socketError(QAbstractSocket::SocketError err);
+
+#endif
 };
 
-QDebug operator<< (QDebug d, const ShareUSBDevice &dev);
+QDebug operator<<(QDebug d, const ShareUSBDevice &dev);
 
-#endif // SHAREUSBDEVICE_H
+#endif  // SHAREUSBDEVICE_H

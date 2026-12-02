@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Valores por defecto del servidor X propio de QVD Client (dominio com.qindel.qvd.X11,
+     distinto del de XQuartz.org, que no se toca). Sin menu de aplicaciones, sin avisos. -->
+<plist version="1.0">
+<dict>
+	<key>apps_menu</key>
+	<array/>
+	<key>done_xinit_check</key>
+	<true/>
+	<key>no_quit_alert</key>
+	<true/>
+	<key>nolisten_tcp</key>
+	<true/>
+	<key>no_auth</key>
+	<false/>
+	<key>sync_pasteboard</key>
+	<true/>
+</dict>
+</plist>

@@ -1,39 +1,37 @@
 #ifndef QVDNXBACKEND_H
 #define QVDNXBACKEND_H
 
+#include <QTemporaryFile>
+#include <memory>
 #include <QObject>
 #include <QProcess>
-#include <QTcpServer>
 #include <QStringBuilder>
+#include <QTcpServer>
 
+#include "helpers/linebuffer.h"
 #include "qvdbackend.h"
+#include "qvdclient_global.h"
+#include "qvdconnectionparameters.h"
 #include "socketforwarder.h"
 #include "xserverlauncher.h"
 
-#include "helpers/linebuffer.h"
-#include "qvdconnectionparameters.h"
-#include "qvdclient_global.h"
-
-class LIBQVDCLIENT_EXPORT QVDNXBackend : public QVDBackend
-{
+class LIBQVDCLIENT_EXPORT QVDNXBackend : public QVDBackend {
     Q_OBJECT
-public:
+   public:
     QVDNXBackend(QObject *parent = nullptr);
     virtual ~QVDNXBackend() override;
 
     QString nxproxyBinary() const;
     void setNxproxyBinary(const QString &nxproxy_binary);
 
-    QVDConnectionParameters getParameters() const;
-    void setParameters(const QVDConnectionParameters &parameters);
+    QVDConnectionParameters *getParameters() const;
 
     virtual void start(QTcpSocket *socket) override;
     virtual void stop() override;
     virtual int64_t bytesRead() override;
     virtual int64_t bytesWritten() override;
 
-
-private slots:
+   private slots:
     void connectionAccepted();
 
     void processStarted();
@@ -44,29 +42,28 @@ private slots:
 
     void XServerReady();
     void XServerFailed(const QString &error);
+    void XServerClosedByUser();
 
     void forwarderTransferred(int64_t a_to_b, int64_t b_to_a) {
         // Parameters intentionally reversed to match user point of view
         addTotalTraffic(b_to_a, a_to_b);
     }
-private:
+
+   private:
     QString m_nxproxyBinary = "/usr/bin/nxproxy";
 
     QTcpSocket *m_qvd_connection_socket = nullptr;
     SocketForwarder *m_forwarder = nullptr;
     QTcpServer m_proxy_listener;
-
-
-
-    QVDConnectionParameters m_parameters;
+    std::unique_ptr<QTemporaryFile> m_nxproxy_options;  // cookie for nxproxy, out of its command line (qvd#6182)
 
     XServerLauncher m_x_server_launcher;
+    bool m_x_closed_by_user = false;
 
     LineBuffer m_buffer;
-    //QString m_buffer; // Buffer for nxproxy output, for output parsing
+    // QString m_buffer; // Buffer for nxproxy output, for output parsing
 
-
-    int m_nx_proxy_port_offset = 4000; // DEFAULT_NX_PROXY_PORT_OFFSET in nx-libs
+    int m_nx_proxy_port_offset = 4000;  // DEFAULT_NX_PROXY_PORT_OFFSET in nx-libs
 
     // QProcess may emit events during destruction, such as handling the last messages emitted by the process.
     // The last declared member will be the first to be destroyed, so QProcess has to be last here, ensuring
@@ -74,4 +71,4 @@ private:
     QProcess m_process;
 };
 
-#endif // QVDNXBACKEND_H
+#endif  // QVDNXBACKEND_H

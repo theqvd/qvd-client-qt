@@ -3,7 +3,6 @@
 #include <QSettings>
 #include <QtDebug>
 
-QSettings settings("Qindel","QVD Client");
 QString sKey= "envvar";
 auto env = QProcessEnvironment::systemEnvironment();
 
@@ -54,6 +53,13 @@ void QVDListModel::qvd_saveParameters(){
     }
     list = lEnvVar.trimmed().split(" ");
     QStringListIterator e(list);
+    // Local static (constructed on first call, i.e. well after main() has
+    // set the org/app identity) instead of a file-scope global that used to
+    // hardcode "Qindel"/"QVD Client" (qvd-client-qt#79 Bug 3) AND was built
+    // at static-init time, before QCoreApplication::setOrganizationName()
+    // ever ran -- a default-constructed QSettings there would have frozen
+    // in an empty org/app identity instead of just the wrong literal name.
+    static QSettings settings;
     settings.beginGroup("Params");
     settings.beginWriteArray("QVDEnvVar");
     while (e.hasNext()) {

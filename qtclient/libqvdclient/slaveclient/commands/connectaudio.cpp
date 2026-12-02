@@ -1,6 +1,28 @@
 #include "connectaudio.h"
 #include <QUuid>
+#include <QDir>
 #include <QFile>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <mmsystem.h>
+#endif
+#ifdef Q_OS_MACOS
+#include <CoreAudio/CoreAudio.h>
+
+// Dispositivo de salida o entrada por defecto de macOS (el elegido en Ajustes > Sonido); 0 si no hay.
+static AudioObjectID macDefaultAudioDevice(bool input)
+{
+    AudioObjectPropertyAddress addr = {
+        input ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice,
+        kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioObjectID dev = kAudioObjectUnknown;
+    UInt32 size = sizeof(dev);
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &addr, 0, nullptr, &size, &dev) != noErr)
+        return kAudioObjectUnknown;
+    return dev;
+}
+#endif
 
 ConnectAudio::ConnectAudio(quint16 port)
 {
@@ -45,7 +67,11 @@ void ConnectAudio::run()
     m_system_pulse.connectExisting();
 #else
     QUuid random_id = QUuid::createUuid();
+#ifdef Q_OS_MACOS
+    QString random_filename = QDir::tempPath() + "/pulseaudio-" + random_id.toString(QUuid::WithoutBraces) + ".pa";
+#else
     QString random_filename = qgetenv("TEMP") + "\\pulseaudio-" + random_id.toString(QUuid::WithoutBraces) + ".pa";
+#endif
 
     qDebug() << "Writing pulseaudio config to " << random_filename;
 
@@ -58,22 +84,60 @@ void ConnectAudio::run()
     pa_stream << QString("load-module module-native-protocol-tcp auth-anonymous=1 listen=127.0.0.1 port=%1").arg(audioPort()) << Qt::endl;
     //pa_stream << QString("load-module module-cli-protocol-tcp listen=127.0.0.1 port=%1").arg(commandPort()) << Qt::endl();
 
-    if (microphone()) {
+    // NOTE: a .pa script has no way to conditionally load a module only if a
+    // previous load-module line failed (pulseaudio just logs and moves on to
+    // the next line regardless). The previous code wrote both the
+    // recording-enabled line AND the record=0 "fallback" line unconditionally,
+    // so whenever a microphone WAS available both ended up loaded at once
+    // (two waveout sinks/sources fighting over which one QVD's session uses).
+    // Probe for a real recording device up front instead, and emit exactly
+    // one load-module line.
+    bool micRequested = microphone();
+#ifdef Q_OS_WIN
+    bool micAvailable = micRequested && (waveInGetNumDevs() > 0);
+    if (micRequested && !micAvailable) {
+        qWarning() << "Microphone requested but no Windows recording device found (waveInGetNumDevs()==0); falling back to speakers only";
+    }
+#else
+    bool micAvailable = micRequested;
+#endif
+
+#ifdef Q_OS_MACOS
+    // CoreAudio: solo la salida (y, con microfono, la entrada) por defecto de macOS. Con
+    // module-coreaudio-detect se cargaban todos los dispositivos y el de PulseAudio era el primero
+    // que enumeraba CoreAudio (p. ej. el monitor externo), no el que el usuario tiene elegido.
+    // Sin microfono no se abre ninguna entrada, asi macOS no pide permiso de microfono.
+    const AudioObjectID out_dev = macDefaultAudioDevice(false);
+    const AudioObjectID in_dev = micAvailable ? macDefaultAudioDevice(true) : kAudioObjectUnknown;
+    if (out_dev != kAudioObjectUnknown) {
+        pa_stream << QString("load-module module-coreaudio-device object_id=%1 record=0 playback=1\n").arg(out_dev);
+        if (in_dev != kAudioObjectUnknown)
+            pa_stream << QString("load-module module-coreaudio-device object_id=%1 record=1 playback=0\n").arg(in_dev);
+        qInfo() << "CoreAudio default output device" << out_dev << "input device" << in_dev;
+    } else {
+        qWarning() << "No default CoreAudio output device found, loading every device";
+        pa_stream << (micAvailable ? "load-module module-coreaudio-detect\n" : "load-module module-coreaudio-detect record=0\n");
+    }
+    qDebug() << (micAvailable ? "Speakers and microphone enabled" : "Speakers only enabled");
+#else
+    if (micAvailable) {
         qDebug() << "Speakers and microphone enabled";
-        pa_stream << "load-module module-waveout\n";           // This may not work if we can't record
-        pa_stream << "load-module module-waveout record=0\n";  // Fallback
+        pa_stream << "load-module module-waveout\n";
     } else {
         qDebug() << "Speakers only enabled";
         pa_stream << "load-module module-waveout record=0\n";
     }
+#endif
 
     pa_stream.flush();
     pa_config.close();
 
     m_pulse.setQvdPulseaudioConfig(random_filename);
     m_temp_files.append(random_filename);
-#endif
+
     //m_pulse.set
+#endif
+
     m_pulse.start();
 }
 
@@ -87,7 +151,9 @@ void ConnectAudio::stop()
 void ConnectAudio::pulseStarted()
 {
 
-#ifndef Q_OS_WIN
+// Windows y macOS (portable): un solo PulseAudio propio con el dispositivo de audio local; sin
+// servidor de audio del sistema al que tunelizar (eso es solo Linux/FreeBSD).
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
     if (!m_system_pulse.isRunning()) {
         qInfo() << "System pulse isn't connected yet, waiting";
         return;
@@ -104,6 +170,31 @@ void ConnectAudio::pulseStarted()
 
     m_pulse.sendCommand(QString("load-module module-native-protocol-tcp auth-anonymous=1 listen=127.0.0.1 port=%1").arg(m_audio_port));
     m_pulse.sendCommand(QString("load-module module-tunnel-sink-new sink_name=QVD server=tcp:127.0.0.1:%1 sink=@DEFAULT_SINK@").arg(m_secondary_audio_port));
+
+    if (microphone()) {
+        // qvd-client-qt#40: microphone routing was never implemented on Linux
+        // (only the speaker tunnel above existed). Do the symmetric thing:
+        // the VM records from our own PulseAudio instance, so give that
+        // instance a source backed by the system's real default source (the
+        // microphone), through the same TCP entry point on the system's audio
+        // server that the speaker tunnel already uses.
+        qInfo() << "Microphone enabled, tunneling system default source into the QVD PulseAudio instance";
+        QString result = m_pulse.sendCommand(QString("load-module module-tunnel-source-new source_name=QVDMic server=tcp:127.0.0.1:%1 source=@DEFAULT_SOURCE@").arg(m_secondary_audio_port));
+
+        if (result.contains("Module load failed")) {
+            // Older PulseAudio builds may lack the "new" tunnel implementation.
+            qWarning() << "module-tunnel-source-new failed to load, falling back to module-tunnel-source";
+            m_pulse.sendCommand(QString("load-module module-tunnel-source source_name=QVDMic server=tcp:127.0.0.1:%1").arg(m_secondary_audio_port));
+        }
+
+        // Make it the default source so recording streams coming from the VM
+        // pick up the real microphone. Without this, the default would be the
+        // monitor of a sink (i.e. the VM would "hear" its own playback, not
+        // the microphone).
+        m_pulse.sendCommand("set-default-source QVDMic");
+    } else {
+        qInfo() << "Microphone disabled, not tunneling any source";
+    }
 #else
     qInfo() << "PulseAudio started";
 #endif
