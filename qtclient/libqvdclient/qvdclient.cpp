@@ -53,7 +53,7 @@ static QString speedToString(QVDConnectionParameters::ConnectionSpeed s) {
 
 QVDClient::QVDClient(QObject *parent) : QObject(parent) {
     qRegisterMetaType<QVDClient::AuthToken>("QVDClient::AuthToken");
-#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX) || defined(Q_OS_WIN)
     // Cmd-Q con la sesion abierta: sin esto el PulseAudio local seguiria vivo en el puerto de audio
     if (QCoreApplication::instance() != nullptr) {
         connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, &QVDClient::stopLocalAudio);
@@ -469,7 +469,7 @@ void QVDClient::qvd_vmConnected() {
     }
 
     emit sessionStarting();
-#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX) || defined(Q_OS_WIN)
     if (m_parameters && m_parameters->audio() && m_parameters->audioCompression()) {
         startLocalAudioThenBackend();
         return;
@@ -478,9 +478,8 @@ void QVDClient::qvd_vmConnected() {
     m_backend->start(m_socket);
 }
 
-// macOS (#6). Linux y Windows siguen arrancando su PulseAudio desde el canal esclavo, como antes:
-// alli el PulseAudio propio se configura por el modulo CLI (Linux, ademas con el del sistema) y su
-// senal de "listo" no es la misma; este orden solo se ha probado en macOS.
+// macOS, Linux y Windows (#6): el PulseAudio local escucha en el puerto de audio antes de que nxproxy
+// arranque; si no, nxproxy puede intentar conectar antes y recibir "Connection refused".
 void QVDClient::startLocalAudioThenBackend() {
     stopLocalAudio();
     qInfo() << "Starting local PulseAudio before nxproxy";
@@ -494,13 +493,23 @@ void QVDClient::startLocalAudioThenBackend() {
         startPendingBackend();
     });
     connect(m_local_audio, &QVDSlaveCommand::commandFailed, this, [this]() {
+        // Al parar el demonio al final de la sesion tambien llega un error (kill en Windows): ahi no hay
+        // nada pendiente y el aviso confundia
+        if (!m_backend_start_pending)
+            return;
         qWarning() << "Local PulseAudio failed, starting the session without audio";
         startPendingBackend();
     });
-    // Si el demonio no llega a arrancar (p. ej. el puerto esta ocupado y sale), la sesion no espera mas
-    QTimer::singleShot(3000, m_local_audio, [this]() {
+    // Si el demonio no llega a arrancar (p. ej. el puerto esta ocupado y sale), la sesion no espera mas.
+    // En Windows module-waveout tarda en cargar: se han medido 3,2 s hasta "Daemon startup complete".
+#ifdef Q_OS_WIN
+    const int ready_timeout_ms = 8000;
+#else
+    const int ready_timeout_ms = 3000;
+#endif
+    QTimer::singleShot(ready_timeout_ms, m_local_audio, [this, ready_timeout_ms]() {
         if (m_backend_start_pending)
-            qWarning() << "Local PulseAudio not ready after 3 s, starting the session anyway";
+            qWarning() << "Local PulseAudio not ready after" << ready_timeout_ms / 1000 << "s, starting the session anyway";
         startPendingBackend();
     });
     m_local_audio->run();
@@ -584,7 +593,7 @@ void QVDClient::backend_listeningOnTcp(QVDBackend::NXChannel channel, quint16 po
             }
 
             if (m_parameters->usb_forwarding()) {
-#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS) || defined(Q_OS_WIN)
                 // Devices coming from the CLI/URI/env (vid:pid[@serial] specs,
                 // USBDevice::deserialize) carry no sysfs location: busnum() and
                 // devpath() are empty, so fullDevPath() would be "-" and every
@@ -592,12 +601,13 @@ void QVDClient::backend_listeningOnTcp(QVDBackend::NXChannel channel, quint16 po
                 // busid. The GUI never hits this because its device model is
                 // populated from a real enumeration. Resolve such specs here
                 // against the connected-device list (refreshBlocking(): on
-                // macOS refresh() is asynchronous) before sharing.
+                // macOS and Windows refresh() is asynchronous) before sharing. On Windows the busid is
+                // the one of "usbipd state".
                 UsbDeviceList connected_devices;
                 bool enumerated = false;
 #endif
                 for (auto dev : m_parameters->sharedUsbDevices()) {
-#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS) || defined(Q_OS_WIN)
                     if (dev.busnum().isEmpty()) {
                         if (!enumerated) {
                             connected_devices.refreshBlocking();
@@ -640,7 +650,7 @@ void QVDClient::backend_listeningOnTcp(QVDBackend::NXChannel channel, quint16 po
                 }
             }
 
-            // macOS: ya arrancado antes que nxproxy (startLocalAudioThenBackend)
+            // macOS, Linux y Windows: ya arrancado antes que nxproxy (startLocalAudioThenBackend)
             if (m_parameters->audio() && m_parameters->audioCompression() && !m_local_audio) {
                 qInfo() << "Starting compressed audio";
                 auto slave = createSlaveClient();

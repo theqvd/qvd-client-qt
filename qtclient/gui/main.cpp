@@ -17,7 +17,11 @@
 #endif
 
 #ifdef Q_OS_UNIX
+#include <QSocketNotifier>
+#include <cstring>
+#include <fcntl.h>
 #include <signal.h>
+#include <unistd.h>
 #endif
 
 #include <QEventLoop>
@@ -51,6 +55,44 @@ const QStringList TRANSLATION_DIRS{"i18n"};
 #endif
 
 // Implementation of helpers is after all includes and global variables
+
+#ifdef Q_OS_UNIX
+// SIGTERM/SIGINT/SIGHUP en la GUI: el manejador solo escribe en un pipe (seguro en señales) y el
+// cierre se hace en el hilo principal: cortar la sesion y salir del bucle de eventos, de modo que
+// aboutToQuit pare el PulseAudio propio. Una segunda señal mata el proceso como antes (SA_RESETHAND).
+static int g_gui_term_pipe[2] = {-1, -1};
+
+static void guiTermHandler(int sig) {
+    const char c = static_cast<char>(sig);
+    ssize_t r = write(g_gui_term_pipe[1], &c, 1);
+    (void)r;
+}
+
+static void installGuiTermHandler(QApplication &a, MainWindow &w) {
+    if (pipe(g_gui_term_pipe) != 0)
+        return;
+    fcntl(g_gui_term_pipe[0], F_SETFD, FD_CLOEXEC);
+    fcntl(g_gui_term_pipe[1], F_SETFD, FD_CLOEXEC);
+    auto *notifier = new QSocketNotifier(g_gui_term_pipe[0], QSocketNotifier::Read, &a);
+    QObject::connect(notifier, &QSocketNotifier::activated, &a, [notifier, &a, &w]() {
+        char c = 0;
+        if (read(g_gui_term_pipe[0], &c, 1) != 1)
+            return;
+        notifier->setEnabled(false);
+        qInfo() << "Signal" << static_cast<int>(c) << "received, closing the session";
+        w.cancelButtonClicked();
+        a.quit();
+    });
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = guiTermHandler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESETHAND;
+    sigaction(SIGTERM, &sa, nullptr);
+    sigaction(SIGINT, &sa, nullptr);
+    sigaction(SIGHUP, &sa, nullptr);
+}
+#endif
 
 #ifdef Q_OS_MACX
 // La app lleva su propio servidor X (Contents/Helpers/QVD X Server.app), que el cliente arranca y
@@ -334,6 +376,9 @@ int main(int argc, char *argv[]) {
             w.bringToFront();
         XServerLauncher::raiseActiveSession();
     });
+#endif
+#ifdef Q_OS_UNIX
+    installGuiTermHandler(a, w);
 #endif
     return a.exec();
 }

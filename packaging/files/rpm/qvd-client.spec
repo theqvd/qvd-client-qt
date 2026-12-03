@@ -49,6 +49,8 @@ make -C vendor/security/selinux -f /usr/share/selinux/devel/Makefile qvd_sftp_se
 %install
 cd build
 make install DESTDIR=%{buildroot}
+# el10 leaves DWARF (with /root/rpmbuild paths) in this setuid helper
+strip --strip-debug %{buildroot}/usr/bin/qvdusbiphelper
 chmod 4755 %{buildroot}/usr/bin/qvdusbiphelper
 cd ..
 
@@ -155,6 +157,8 @@ rm -rf %{buildroot}
 /usr/share/applications/com.theqvd.client.desktop
 /usr/share/icons/hicolor/scalable/apps/qvdclient.svg
 /usr/lib/qvd/bin/sftp-server
+# PulseAudio base config (qvd-client-qt#40, installed by libqvdclient/CMakeLists.txt)
+/usr/lib/qvd/etc/default.pa
 %config(noreplace) %{_sysconfdir}/apparmor.d/qvd-sftp-server
 %config(noreplace) %{_sysconfdir}/apparmor.d/tunables/qvd-sftp-server
 %if 0%{?rhel}

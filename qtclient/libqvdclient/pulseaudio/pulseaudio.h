@@ -133,7 +133,7 @@ protected:
     // doesn't implement (qvd-client-qt#61).
     QString m_pactl_path;
     bool m_existing_connected = false;
-    bool m_daemon_ready = false;   // macOS: demonio propio arrancado (sin modulo CLI)
+    bool m_daemon_ready = false;   // macOS y Windows: demonio propio arrancado (sin modulo CLI)
     QProcess m_pactl_process;
 
     QTimer       m_connection_timer;

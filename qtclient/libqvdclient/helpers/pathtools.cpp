@@ -197,7 +197,13 @@ QString PathTools::findBin(const QString &name, const QStringList dirs)
     qInfo() << "Searching for " << name << "in" << dirs;
 
 
-    // First, search whenever our binary is
+#ifdef Q_OS_LINUX
+    // The packages install the client in /usr/bin: if that came first, the distribution's own
+    // pulseaudio (no QVD Opus patch) would hide the one in /usr/lib/qvd/bin and compressed audio
+    // would not work. The private directory goes first.
+    search_paths.append(QDir("/usr/lib/qvd/bin"));
+#endif
+    // Then, wherever our binary is
     search_paths.append(QCoreApplication::applicationDirPath());
 
 

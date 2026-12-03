@@ -1,33 +1,51 @@
 #!/bin/bash
 #
-# This script gets the version of the qvd-client-qt package from the cmake config.
+# This script gets the version of the qvd-client-qt package.
 # It can receive cmake parameters like -DQVD_VERSION_SUFFIX=+name
 #
-# The build information is redirected to stderr, and it outputs the version like 5.1.0 or 5.1.0+name
+# It outputs the version like 5.1.3 or 5.1.3+name (never with the "QVD-" tag prefix,
+# so it can be used as rpm Version and deb upstream version).
 #
-# By default the source dir is the directory of get_version + "qtclient", but it can be specified via 
+# Source of the version, in order:
+#   1. git tag QVD-x.y.z pointing exactly at HEAD (release build)
+#   2. qvd_version.txt in the source dir (written by make_tar into the tarball,
+#      so the build inside the container gets the same version as the host)
+#   3. QVD_VERSION_MAJOR/MINOR/REVISION defaults in CMakeLists.txt
+# An untagged commit takes the CMakeLists.txt version: "git describe" would
+# return the last tag (e.g. QVD-4.4.0-87-g5bf5010), which is not the client version.
+# The commit goes into the package release (GIT_COMMIT), not into the version.
+#
+# By default the source dir is the directory of get_version + "qtclient", but it can be specified via
 # env var SRCDIR
 basedir=$(readlink -f $(dirname $0))
 codedir=$basedir/qtclient
 SRCDIR=${SRCDIR:-$codedir}
 
-# FIX: Check SRCDIR instead of basedir to properly identify extracted source info
+QVD_VERSION_FULL=""
 if git -C "$SRCDIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    QVD_VERSION_FULL=$(git -C "$SRCDIR" describe HEAD --tags 2>/dev/null)
-elif [ -f "$SRCDIR/qvd_version.txt" ]; then
-    QVD_VERSION_FULL=$(cat "$SRCDIR/qvd_version.txt")
-elif [ -f "$SRCDIR/CMakeLists.txt" ]; then
-    # FALLBACK FIX: Extract version directly from CMakeLists.txt if git/txt are missing
-    # Matches patterns like project(qvd-client VERSION 4.4.0) or set(QVD_VERSION "4.4.0")
-    QVD_VERSION_FULL=$(grep -iE "version" "$SRCDIR/CMakeLists.txt" | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "unknown")
-else
-    QVD_VERSION_FULL="unknown"
+    QVD_VERSION_FULL=$(git -C "$SRCDIR" describe HEAD --tags --exact-match --match 'QVD-[0-9]*' 2>/dev/null | sed 's/^QVD-//')
 fi
+if [ -z "$QVD_VERSION_FULL" ] && [ -f "$SRCDIR/qvd_version.txt" ]; then
+    QVD_VERSION_FULL=$(cat "$SRCDIR/qvd_version.txt")
+fi
+if [ -z "$QVD_VERSION_FULL" ] && [ -f "$SRCDIR/CMakeLists.txt" ]; then
+    cmake_default() {
+        sed -n "s/^ *set *( *QVD_VERSION_$1 \([0-9][0-9]*\) *).*/\1/p" "$SRCDIR/CMakeLists.txt" | head -n 1
+    }
+    major=$(cmake_default MAJOR)
+    minor=$(cmake_default MINOR)
+    revision=$(cmake_default REVISION)
+    if [ -n "$major" ] && [ -n "$minor" ] && [ -n "$revision" ]; then
+        QVD_VERSION_FULL="$major.$minor.$revision"
+    fi
+fi
+QVD_VERSION_FULL=${QVD_VERSION_FULL:-unknown}
 
-tempdir=$(mktemp -d)
-cd $tempdir
+# Optional suffix (same parameter that CMake receives)
+for arg in "$@"; do
+    case "$arg" in
+        -DQVD_VERSION_SUFFIX=*) QVD_VERSION_FULL="$QVD_VERSION_FULL${arg#-DQVD_VERSION_SUFFIX=}" ;;
+    esac
+done
 
-# Redirect stdout
-cmake $@ $SRCDIR 1>&2
-rm -rf $tempdir
 echo $QVD_VERSION_FULL

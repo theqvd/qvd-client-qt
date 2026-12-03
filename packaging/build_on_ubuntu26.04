@@ -1,0 +1,39 @@
+#!/bin/bash
+# Normal invocation
+# bash -x build_on_${DISTRO} '${params.BUILD_NX}' '${DISTRO}'
+# or
+# bash -x build_on_${DISTRO} '${params.BUILD_NX}' '${DISTRO}' -DQVD_VERSION_SUFFIX=+name
+# Usually it will be this:
+# bash -x ./build_on_ubuntu26.04 false ubuntu26.04
+set -e
+# remove first two parameters
+shift 2
+tar=$(../make_tar $@)
+get_version=$(../get_version)
+tar_filename=`basename "$tar"`
+tar_dir=`basename "$tar" .orig.tar.xz | sed 's/qt_/qt-/'`
+curdir=`pwd`
+source_dir=$(mktemp -d)
+
+
+[ -d "$source_dir" ] && rm -rf $source_dir
+mkdir -p $source_dir
+
+cp -v "$tar"         $source_dir/
+cp -av files/deb/* $source_dir/
+cp -v ../LICENSE ../README.md $source_dir/
+
+docker_image=`docker images -q ubuntu-devtools:26.04-1`
+
+if [ -z "$docker_image" ] ; then
+   cd docker/ubuntu-26.04
+   bash -x build
+   cd "$curdir"
+   mkdir -p output/ubuntu26.04
+   docker run --rm -i -e GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || true)" -e QVD_VERSION="${get_version}" -v $source_dir:/files:Z -v $curdir/output/ubuntu26.04:/out ubuntu-devtools:26.04-1 /files/build $@
+else
+   cd "$curdir"
+   mkdir -p output/ubuntu26.04
+   docker run --rm -i -e GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || true)" -e QVD_VERSION="${get_version}" -v $source_dir:/files:Z -v $curdir/output/ubuntu26.04:/out ubuntu-devtools:26.04-1 /files/build $@
+fi
+rm -rf $source_dir

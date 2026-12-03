@@ -41,7 +41,7 @@ WiX Toolset sí, y es el estándar de facto para MSIs hechos a mano.
 
 - `QvdUsbHelper.wxs` — fuente WiX v4/v5. Instala `qvdusbhelper.exe` en
   `Program Files\QVDProject\QVD Client Helper`, registra el servicio y crea
-  el grupo local `QVD USB Users` (mismo patrón que `setupUsbHelperService()`
+  el grupo local `QvdUsbUsers` (mismo patrón que `setupUsbHelperService()`
   en `installscript.qs`, para no divergir del comportamiento ya validado).
 - `make-msi.ps1` — compila el `.wxs` a `.msi` con `wix build` (WiX v4/v5,
   instalable con `dotnet tool install --global wix`). Toma la ruta al
@@ -94,8 +94,8 @@ Confirmado con comandos reales tras la instalación:
   `StartMode=Auto`, `PathName="C:\Program Files\QVDProject\QVD Client
   Helper\qvdusbhelper.exe"` (Program Files de 64 bits, confirma
   `ProgramFiles64Folder`).
-- `Get-LocalGroup "QVD USB Users"` → existe.
-- `Get-LocalGroupMember "QVD USB Users"` → `BUILTIN\Usuarios`.
+- `Get-LocalGroup QvdUsbUsers` → existe.
+- `Get-LocalGroupMember QvdUsbUsers` → `NT AUTHORITY\Usuarios autentificados` (S-1-5-11).
 - `Test-Path \\.\pipe\QvdUsbHelper` → `True`.
 
 **5. Desinstalación limpia, por ProductCode (no por ruta al .msi)**, tal
@@ -107,7 +107,7 @@ msiexec /x $code /quiet /l*v C:\uninstall119.log
 El log confirma `Product: QVD USB Helper -- Removal completed
 successfully.` Verificado tras la desinstalación:
 - `Get-Service QvdUsbHelper` → no existe.
-- `Get-LocalGroup "QVD USB Users"` → no existe.
+- `Get-LocalGroup QvdUsbUsers` → no existe.
 - `Test-Path \\.\pipe\QvdUsbHelper` → `False`.
 - `Test-Path "C:\Program Files\QVDProject\QVD Client Helper"` → `False`.
 

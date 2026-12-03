@@ -146,7 +146,7 @@ endif()
 
 
 if (WIN32)
-    set(EXTRA_LIBS wsock32 ws2_32 setupapi winmm)
+    set(EXTRA_LIBS wsock32 ws2_32 setupapi cfgmgr32 winmm)
 endif()
 
 if (UNIX AND NOT APPLE)

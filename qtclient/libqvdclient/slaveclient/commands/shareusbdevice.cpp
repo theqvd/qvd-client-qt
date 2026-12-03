@@ -21,6 +21,7 @@
 
 #ifdef Q_OS_WIN
 #include "usbip/usbip.h"
+#include "usbip/usbdevicelist.h"
 #define strdup _strdup
 #endif
 
@@ -288,6 +289,32 @@ void ShareUSBDevice::captureOriginalDriver() {
 void ShareUSBDevice::run() {
     // --- Linux/Unix implementation ---
 #ifdef Q_OS_WIN
+    // Como en macOS (el servicio qvd-usbipd lo comprueba): si se sabe que dispositivo se espera en este
+    // busid (reconexion tras desenchufar, o seleccion por vid:pid), no se comparte otro que este ahora
+    // en ese puerto.
+    if (m_expected_vid != 0 || m_expected_pid != 0) {
+        UsbDeviceList list;
+        list.refreshBlocking();
+        bool found = false;
+        for (const auto &dev : list.getDevices()) {
+            if (dev.busnum() != m_busid) continue;
+            found = true;
+            if (quint16(dev.vendorId()) != m_expected_vid || quint16(dev.productId()) != m_expected_pid) {
+                qCritical().noquote() << QString::asprintf("[QVD USBIP] Device at %s is %04x:%04x, expected %04x:%04x; not sharing",
+                                                           qPrintable(m_busid), dev.vendorId() & 0xffff, dev.productId() & 0xffff,
+                                                           m_expected_vid, m_expected_pid);
+                setError(ShareUSBDevice::BindFailed);
+                emit commandFailed();
+                return;
+            }
+        }
+        if (!found) {
+            qCritical() << "[QVD USBIP] No device at" << m_busid << "in usbipd state; not sharing";
+            setError(ShareUSBDevice::BindFailed);
+            emit commandFailed();
+            return;
+        }
+    }
     UsbIp usbip;
     if (usbip.bindDeviceByBusID(m_busid)) {
         processFinished(0, QProcess::NormalExit);

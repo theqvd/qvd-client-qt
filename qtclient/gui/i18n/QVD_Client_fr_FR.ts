@@ -271,6 +271,58 @@ Veuillez configurer un serveur pour vous connecter.</translation>
         <translation>Exécution depuis le code source
 </translation>
     </message>
+    <message>
+        <source>Re-share reconnected USB devices automatically</source>
+        <translation>Repartager automatiquement les périphériques USB reconnectés</translation>
+    </message>
+    <message>
+        <source>If a shared USB device is unplugged during the session, share it again automatically when it is plugged back in</source>
+        <translation>Si un périphérique USB partagé est débranché pendant la session, il est partagé de nouveau automatiquement lorsqu&apos;il est rebranché</translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>Connexion en cours…</translation>
+    </message>
+    <message>
+        <source>Starting the VM...</source>
+        <translation>Démarrage de la VM…</translation>
+    </message>
+    <message>
+        <source>Opening the session...</source>
+        <translation>Ouverture de la session…</translation>
+    </message>
+    <message>
+        <source>Enabling the QVD USB service...</source>
+        <translation>Activation du service USB de QVD…</translation>
+    </message>
+    <message>
+        <source>QVD USB service ready.</source>
+        <translation>Service USB de QVD prêt.</translation>
+    </message>
+    <message>
+        <source>The QVD USB service does not respond. Restart the Mac; if it still does not respond, check that "%1" is allowed in System Settings &gt; General &gt; Login Items.</source>
+        <translation>Le service USB de QVD ne répond pas. Redémarrez le Mac ; s&apos;il ne répond toujours pas, vérifiez que « %1 » est autorisé dans Réglages Système &gt; Général &gt; Ouverture.</translation>
+    </message>
+    <message>
+        <source>macOS needs your permission to run the QVD USB service: allow "%1" in System Settings &gt; General &gt; Login Items.</source>
+        <translation>macOS a besoin de votre autorisation pour exécuter le service USB de QVD : autorisez « %1 » dans Réglages Système &gt; Général &gt; Ouverture.</translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation>Ouvrir les Réglages Système</translation>
+    </message>
+    <message>
+        <source>The QVD USB service could not be enabled: %1</source>
+        <translation>Impossible d&apos;activer le service USB de QVD : %1</translation>
+    </message>
+    <message>
+        <source>USB redirection needs the QVD USB service, which is enabled together with USB redirection.</source>
+        <translation>La redirection USB nécessite le service USB de QVD, qui est activé en même temps que la redirection USB.</translation>
+    </message>
+    <message>
+        <source>Enable service</source>
+        <translation>Activer le service</translation>
+    </message>
 </context>
 <context>
     <name>SSLErrorDialog</name>
@@ -314,6 +366,62 @@ Veuillez configurer un serveur pour vous connecter.</translation>
         <source>Cancel</source>
         <translation>Annuler</translation>
     </message>
+    <message>
+        <source>Server certificate</source>
+        <translation>Certificat du serveur</translation>
+    </message>
+    <message>
+        <source>Severity</source>
+        <translation>Gravité</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>Erreur</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Moyenne</translation>
+    </message>
+    <message>
+        <source>The certificate is self-signed and untrusted</source>
+        <translation>Le certificat est auto-signé et n&apos;est pas approuvé</translation>
+    </message>
+    <message>
+        <source>The root certificate of the chain is self-signed and untrusted</source>
+        <translation>Le certificat racine de la chaîne est auto-signé et n&apos;est pas approuvé</translation>
+    </message>
+    <message>
+        <source>The root CA certificate is not trusted for this purpose</source>
+        <translation>Le certificat de l&apos;autorité racine n&apos;est pas approuvé pour cet usage</translation>
+    </message>
+    <message>
+        <source>The issuer certificate could not be found</source>
+        <translation>Le certificat de l&apos;émetteur est introuvable</translation>
+    </message>
+    <message>
+        <source>No certificates could be verified</source>
+        <translation>Aucun certificat n&apos;a pu être vérifié</translation>
+    </message>
+    <message>
+        <source>The certificate has expired</source>
+        <translation>Le certificat a expiré</translation>
+    </message>
+    <message>
+        <source>The certificate is not yet valid</source>
+        <translation>Le certificat n&apos;est pas encore valide</translation>
+    </message>
+    <message>
+        <source>The host name did not match any of the valid hosts for this certificate</source>
+        <translation>Le nom d&apos;hôte ne correspond à aucun des hôtes valides pour ce certificat</translation>
+    </message>
+    <message>
+        <source>The certificate has been revoked</source>
+        <translation>Le certificat a été révoqué</translation>
+    </message>
+    <message>
+        <source>The root CA certificate is marked to reject the specified purpose</source>
+        <translation>Le certificat de l&apos;autorité racine est marqué pour refuser l&apos;usage indiqué</translation>
+    </message>
 </context>
 <context>
     <name>TotpEnrollment</name>
@@ -332,6 +440,92 @@ Veuillez configurer un serveur pour vous connecter.</translation>
     <message>
         <source>(no message has been set)</source>
         <translation>(aucun message n'a été défini)</translation>
+    </message>
+</context>
+<context>
+    <name>USBDeviceListModel</name>
+    <message>
+        <source>Keyboard or mouse: not allowed</source>
+        <translation>Clavier ou souris : non autorisé</translation>
+    </message>
+    <message>
+        <source>Network adapter: not allowed</source>
+        <translation>Adaptateur réseau : non autorisé</translation>
+    </message>
+    <message>
+        <source>Built-in device: not allowed</source>
+        <translation>Périphérique intégré : non autorisé</translation>
+    </message>
+    <message>
+        <source>Disk in use: eject it first</source>
+        <translation>Disque en cours d&apos;utilisation : éjectez-le d&apos;abord</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation>Non autorisé</translation>
+    </message>
+    <message>
+        <source>An administrator can allow this device by adding %1 to AllowVidPid in /Library/Preferences/com.theqvd.client.usbipd.plist.</source>
+        <translation>Un administrateur peut autoriser ce périphérique en ajoutant %1 à AllowVidPid dans /Library/Preferences/com.theqvd.client.usbipd.plist.</translation>
+    </message>
+    <message>
+        <source>Keyboards and mice cannot be shared: the remote desktop would receive everything typed or clicked with them.</source>
+        <translation>Les claviers et les souris ne peuvent pas être partagés : le bureau distant recevrait tout ce qui est saisi ou cliqué avec eux.</translation>
+    </message>
+    <message>
+        <source>Network adapters cannot be shared: the remote desktop would get direct access to the network this adapter is connected to.</source>
+        <translation>Les adaptateurs réseau ne peuvent pas être partagés : le bureau distant aurait un accès direct au réseau auquel l&apos;adaptateur est connecté.</translation>
+    </message>
+    <message>
+        <source>Built-in or non-removable devices of this Mac cannot be shared.</source>
+        <translation>Les périphériques intégrés ou non amovibles de ce Mac ne peuvent pas être partagés.</translation>
+    </message>
+    <message>
+        <source>This disk has volumes mounted on this Mac. Eject them in the Finder first: sharing a disk in use can corrupt its data.</source>
+        <translation>Ce disque a des volumes montés sur ce Mac. Éjectez-les d&apos;abord dans le Finder : partager un disque en cours d&apos;utilisation peut corrompre ses données.</translation>
+    </message>
+    <message>
+        <source>The QVD USB service does not allow sharing this device.</source>
+        <translation>Le service USB de QVD n&apos;autorise pas le partage de ce périphérique.</translation>
+    </message>
+    <message>
+        <source>Manufacturer</source>
+        <translation>Fabricant</translation>
+    </message>
+    <message>
+        <source>Product</source>
+        <translation>Produit</translation>
+    </message>
+    <message>
+        <source>Serial</source>
+        <translation>Numéro de série</translation>
+    </message>
+    <message>
+        <source>Hardware ID</source>
+        <translation>ID matériel</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>État</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Problem code: %1</source>
+        <translation>Code de problème : %1</translation>
+    </message>
+</context>
+<context>
+    <name>CommandLineParser</name>
+    <message>
+        <source>Register the USB redirection service and exit (it still has to be allowed in System Settings &gt; General &gt; Login Items)</source>
+        <translation>Enregistre le service de redirection USB et quitte (il doit encore être autorisé dans Réglages Système &gt; Général &gt; Ouverture)</translation>
+    </message>
+    <message>
+        <source>Unregister the USB redirection service and exit (run it before removing the application)</source>
+        <translation>Désenregistre le service de redirection USB et quitte (à exécuter avant de supprimer l&apos;application)</translation>
     </message>
 </context>
 </TS>

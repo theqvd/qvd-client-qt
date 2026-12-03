@@ -1,5 +1,10 @@
 #!/bin/bash
-
-docker build . -t ubuntu-devtools:24.04-1
-docker run --name qvd-build-ubuntu-24.04 -i --security-opt seccomp=unconfined ubuntu-devtools:24.04-1 /build
-[ $? -eq 0 ] && docker commit qvd-build-ubuntu-24.04 ubuntu-devtools:24.04-1 && docker rm qvd-build-ubuntu-24.04
+set -e
+# Build into a temporary tag and give the final tag only when the packages
+# were installed: if apt fails, ubuntu-devtools:24.04-1 must not exist (a half-built
+# image would be reused by every later build, #105).
+docker build . -t ubuntu-devtools:24.04-1-base
+docker rm -f qvd-build-ubuntu-24.04 2>/dev/null || true
+docker run --name qvd-build-ubuntu-24.04 -i --security-opt seccomp=unconfined ubuntu-devtools:24.04-1-base /build
+docker commit qvd-build-ubuntu-24.04 ubuntu-devtools:24.04-1
+docker rm qvd-build-ubuntu-24.04

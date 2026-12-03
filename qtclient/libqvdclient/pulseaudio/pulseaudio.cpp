@@ -121,6 +121,8 @@ void PulseAudio::start()
     // La cookie de autenticacion de PulseAudio se guarda en $XDG_CONFIG_HOME/pulse: se lleva a nuestro
     // directorio para no crear nada en ~/.config del usuario.
     env.insert("XDG_CONFIG_HOME", m_qvd_pulseaudio_home + "/config");
+#endif
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     m_daemon_ready = false;
 #endif
     m_process.setProcessEnvironment(env);
@@ -139,6 +141,12 @@ void PulseAudio::start()
         args << QString("--dl-search-path=%1").arg(module_dir);
     }
     args << "--disable-shm" << "--use-pid-file=no";
+#endif
+#ifdef Q_OS_WIN
+    // Al terminar el demonio con kill() queda el fichero de PID; si Windows ha dado ese PID a otro proceso,
+    // el siguiente arranque sale con "Daemon already running" y la sesion se queda sin audio (visto en la
+    // segunda sesion seguida). El demonio es privado de cada sesion: no hace falta fichero de PID.
+    args << "--use-pid-file=no";
 #endif
                                       // QString("--log-target=file:%1/pa.log").arg(m_qvd_pulseaudio_home)});
 
@@ -236,7 +244,16 @@ QString PulseAudio::sendCommand(const QString &command)
 
 void PulseAudio::stop()
 {
-#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+#if defined(Q_OS_WIN)
+    // En Windows stop() no hacia nada y el PulseAudio propio quedaba vivo tras salir el cliente.
+    // terminate() en Windows solo manda WM_CLOSE (documentacion de QProcess), que pulseaudio.exe,
+    // sin ventana, no atiende: se termina con kill().
+    if (m_process.state() != QProcess::NotRunning) {
+        qInfo() << "Stopping pulseaudio";
+        m_process.kill();
+        m_process.waitForFinished(2000);
+    }
+#elif defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
     // El demonio propio vive solo mientras dura la sesion de audio (en Linux quedaba huerfano al salir).
     // El PulseAudio del sistema (m_using_existing_process) no se toca.
     if (!m_using_existing_process && m_process.state() != QProcess::NotRunning) {
@@ -263,7 +280,7 @@ bool PulseAudio::isOpusSupported()
 
 bool PulseAudio::isRunning()
 {
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     if ( m_daemon_ready ) {
         return true;
     }
@@ -325,10 +342,12 @@ void PulseAudio::processReadyReadError()
         qInfo() << "PA: " << line;
 
         if ( line.contains("Daemon startup complete") ) {
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
             // El PulseAudio de Homebrew aborta (assert en pulsecore/object.h) en cuanto un cliente conecta
             // al modulo CLI, asi que en macOS no se usa: el audio se configura entero en el .pa de arranque
             // (native-protocol-tcp + coreaudio) y basta saber que el demonio ha arrancado.
+            // En Windows es igual: el .pa generado (native-protocol-tcp + waveout) no carga el modulo CLI
+            // y SIGUSR2 no existe, asi que sin esto started() no llegaba nunca.
             qInfo() << "PulseAudio daemon running";
             m_daemon_ready = true;
             emit started();
@@ -468,4 +487,9 @@ void PulseAudio::processFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
     m_connection_timer.stop();
     qWarning() << "PulseAudio finished with code " << exitCode << "; status " << exitStatus;
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    // Salio antes de estar listo (p. ej. puerto ocupado): que la sesion no espere al plazo maximo
+    if (!m_daemon_ready && exitStatus == QProcess::NormalExit)
+        emit error(QString("PulseAudio exited with code %1 before it was ready").arg(exitCode));
+#endif
 }

@@ -21,6 +21,9 @@ The format is based on Keep a Changelog (https://keepachangelog.com/en/1.0.0/) a
 ### Fixed
 - macOS: the client no longer hangs when the session ends with shared folders (SIGCHLD handler chained) and no longer crashes on quit.
 - The client's own PulseAudio is stopped when the client exits, also with `--connect-to-vm`, on macOS and Linux.
+- SIGTERM, SIGINT and SIGHUP close the session cleanly, in the GUI and with `--connect-to-vm` (they left the client's PulseAudio orphaned).
+- Linux: the TCP module the client loads in the system's PulseAudio is unloaded when the session ends.
+- Translations: the new 5.2.0 strings are translated in all the languages.
 - Linux: compressed audio did not play (also in 5.1.3): the local PulseAudio now starts before nxproxy.
 - Audio inside the VM also needs the matching VMA fix on the server side: PulseAudio run as the session user and no microphone echo.
 
@@ -30,6 +33,9 @@ The format is based on Keep a Changelog (https://keepachangelog.com/en/1.0.0/) a
 - Windows: nxproxy found in `<app>\bin`, VcXsrv closed with each session, `concrt140.dll` shipped with VcXsrv, firewall rules in the MSI.
 - Windows: release recipe for the USB variant (`release-usbip.ps1`: portable with `qvdusbhelper.exe`, app MSI with firewall rules, QvdUsbHelper MSI) next to the no-USB one; 64-bit nxproxy (nxcomp 3.5.99.26) shipped without debug symbols; `repack-signed.ps1` to rebuild the packages with signed binaries.
 - Generic credential provider extension point (`CredentialProvider` + registry) and CMake option `QVD_EXTENSION_DIR` (empty by default) to build an extension into libqvdclient. `QVD_VERSION_SUFFIX` optionally appends a suffix to the version.
+
+### Changed
+- Linux packaging (.deb): FreeRDP 3 preferred (`freerdp3-x11 | freerdp2-x11`); the package installs `/usr/lib/qvd/bin/xfreerdp -> /usr/bin/xfreerdp3` so the client finds the FreeRDP 3 binary (Debian/Ubuntu only ship `xfreerdp3`) and falls back to `/usr/bin/xfreerdp` of FreeRDP 2 when the link is dangling.
 
 ### Removed
 - The customer-specific single sign-on code and its build toggle. They now live outside the core, in the repository of the customer's deployment.

@@ -87,7 +87,16 @@ void UsbDeviceList::setDevicePath(const QDir &device_path)
     m_device_path = device_path;
 }
 
-#ifndef Q_OS_MACOS
+#if defined(Q_OS_WIN)
+void UsbDeviceList::refreshBlocking() {
+    // refresh() lanza "usbipd state" de forma asincrona; finished() (y con el, el parseo y updated()) se
+    // emite dentro de waitForFinished().
+    refresh();
+    if (m_usbip_process.state() != QProcess::NotRunning && !m_usbip_process.waitForFinished(10000)) {
+        qWarning() << "usbipd state did not finish in 10 s";
+    }
+}
+#elif !defined(Q_OS_MACOS)
 void UsbDeviceList::refreshBlocking() {
     refresh();
 }
@@ -155,11 +164,18 @@ void UsbDeviceList::refresh() {
        emit updated(false);
     } else {
 
-       QObject::connect(&m_usbip_process, &QProcess::started, this, &UsbDeviceList::processStarted);
-       QObject::connect(&m_usbip_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,  &UsbDeviceList::processFinished);
-       QObject::connect(&m_usbip_process, &QProcess::readyReadStandardError, this, &UsbDeviceList::processStderrReady);
-       QObject::connect(&m_usbip_process, &QProcess::readyReadStandardOutput, this, &UsbDeviceList::processStdoutReady);
+       if (m_usbip_process.state() != QProcess::NotRunning) {
+           qInfo() << "usbipd state already running";
+           return;
+       }
+       // Una sola conexion aunque refresh() se llame varias veces (antes cada llamada anadia otra y el
+       // parseo se repetia)
+       QObject::connect(&m_usbip_process, &QProcess::started, this, &UsbDeviceList::processStarted, Qt::UniqueConnection);
+       QObject::connect(&m_usbip_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,  &UsbDeviceList::processFinished, Qt::UniqueConnection);
+       QObject::connect(&m_usbip_process, &QProcess::readyReadStandardError, this, &UsbDeviceList::processStderrReady, Qt::UniqueConnection);
+       QObject::connect(&m_usbip_process, &QProcess::readyReadStandardOutput, this, &UsbDeviceList::processStdoutReady, Qt::UniqueConnection);
 
+       m_usbip_output.clear();
        m_usbip_process.setProgram(binary_path);
        m_usbip_process.setArguments({"state"});
        m_usbip_process.start();
@@ -175,6 +191,9 @@ void UsbDeviceList::processStarted()
 void UsbDeviceList::processFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
 	    qInfo() << "USBIP exited with code " << exitCode << ", status " << exitStatus;
+	    m_usbip_output += m_usbip_process.readAllStandardOutput();
+	    parseUsbipdState(m_usbip_output);
+	    m_usbip_output.clear();
 }
 
 void UsbDeviceList::processStderrReady()
@@ -192,7 +211,12 @@ void UsbDeviceList::processStderrReady()
 
 void UsbDeviceList::processStdoutReady()
 {
-        QByteArray data = m_usbip_process.readAllStandardOutput();
+        // El JSON puede llegar en varios trozos: se parsea entero al terminar el proceso
+        m_usbip_output += m_usbip_process.readAllStandardOutput();
+}
+
+void UsbDeviceList::parseUsbipdState(const QByteArray &data)
+{
         qInfo() << "USBIP OUT: " << data;
 
         QJsonParseError jsonError;
@@ -200,6 +224,8 @@ void UsbDeviceList::processStdoutReady()
 
         if( jsonError.error != QJsonParseError::NoError ) {
               qCritical() << "fromJson failed: " << jsonError.errorString() << Qt::endl;
+              emit updated(false);
+              return;
         }
 
         if( document.isObject() ) {
@@ -236,15 +262,22 @@ void UsbDeviceList::processStdoutReady()
                 //  001CC0EC347CFC70671C2409   -- Serial. May not be the actual serial number
 
                 QStringList parts = instanceid.split("\\");
+                if (busid.isEmpty() || parts.size() < 3) {
+                    // Dispositivo recordado por usbipd pero no conectado (BusId null), o InstanceId raro
+                    qInfo() << "Skipping usbipd entry without bus id or instance id:" << busid << instanceid;
+                    continue;
+                }
                 parts.removeFirst(); // Remove the "USB" part, useless
                 QString vidpid = parts.takeFirst();
                 QString serial = parts.takeFirst();
 
-                QRegularExpression reIds("VID_(\\d+)&PID_(\\d+)");
+                // Los ids son hexadecimales (VID_046D&PID_C52B); antes se leian como decimales y con
+                // letras no casaban, asi que no coincidian con los vid:pid de la configuracion.
+                static const QRegularExpression reIds("VID_([0-9A-Fa-f]{4})&PID_([0-9A-Fa-f]{4})");
                 auto match = reIds.match(vidpid);
                 if ( match.hasMatch() ) {
-                    dev.setVendorId( match.captured(1).toInt() );
-                    dev.setProductId( match.captured(2).toInt() );
+                    dev.setVendorId( match.captured(1).toInt(nullptr, 16) );
+                    dev.setProductId( match.captured(2).toInt(nullptr, 16) );
                 } else {
                     qWarning() << "Failed to parse VID/PID part: " << vidpid;
                 }

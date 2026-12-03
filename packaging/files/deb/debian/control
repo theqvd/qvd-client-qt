@@ -2,7 +2,7 @@ Source: qvd-client-qt
 Section: x11
 Priority: optional
 Maintainer: QVD Team <qvd@qindel.com>
-Build-Depends: debhelper-compat (= 12), qtbase5-dev, qtdeclarative5-dev, qttools5-dev, libxt-dev, libxkbfile-dev, zlib1g-dev
+Build-Depends: debhelper-compat (= 12), cmake, pkg-config, qtbase5-dev, qtdeclarative5-dev, qttools5-dev, libqt5charts5-dev, libxt-dev, libxkbfile-dev, libudev-dev, zlib1g-dev
 Standards-Version: 5.1.0
 Homepage: https://qindel.com
 #Vcs-Browser: https://salsa.debian.org/debian/qvd-client-qt
@@ -10,7 +10,7 @@ Homepage: https://qindel.com
 
 Package: libqvdclient
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, libqt5core5a, nxproxy (>= 3.5.99), freerdp2-x11
+Depends: ${shlibs:Depends}, ${misc:Depends}, libqt5core5a, nxproxy (>= 3.5.99), freerdp3-x11 | freerdp2-x11
 # openssh-sftp-server no longer required: a vendored sftp-server ships in
 # /usr/lib/qvd/bin (kept as Recommends only as a fallback for findBin()).
 Recommends: openssh-sftp-server

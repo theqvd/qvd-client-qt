@@ -3,7 +3,7 @@ pipeline {
     parameters {
         string(
             name: 'DISTROS',
-            defaultValue: 'ubuntu24.04,ubuntu22.04,rocky9,sles15sp4',
+            defaultValue: 'ubuntu24.04,ubuntu26.04,ubuntu22.04,rocky9,rocky10,sles15sp4',
             description: '''Comma-separated list of distros to build.
 To add a new distro, edit the list and the values in the matrix in the Jenkinsfile.'''
         )
@@ -20,7 +20,7 @@ To add a new distro, edit the list and the values in the matrix in the Jenkinsfi
                 axes {
                     axis {
                         name 'DISTRO'
-                        values 'ubuntu24.04', 'ubuntu22.04', 'rocky9', 'sles15sp4'
+                        values 'ubuntu24.04', 'ubuntu26.04', 'ubuntu22.04', 'rocky9', 'rocky10', 'sles15sp4'
                     }
                 }
                 stages {

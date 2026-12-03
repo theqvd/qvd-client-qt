@@ -86,6 +86,8 @@ private:
 
 #ifdef WIN32
     QProcess m_usbip_process;
+    QByteArray m_usbip_output;
+    void parseUsbipdState(const QByteArray &data);
 
 private slots:
     void processStarted();

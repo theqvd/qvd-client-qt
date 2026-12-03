@@ -1,3 +1,9 @@
+#ifdef _WIN32
+// CM_Register_Notification y sus tipos solo se declaran para Windows 8 o posterior
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#endif
 #include "usbhotplugmonitor.h"
 
 #include <QDebug>
@@ -7,6 +13,12 @@
 #ifdef Q_OS_MACOS
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
+#endif
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <cfgmgr32.h>
+#include "usbdevicelist.h"
 #endif
 
 #ifdef Q_OS_LINUX
@@ -23,7 +35,7 @@ UsbHotplugMonitor::~UsbHotplugMonitor() {
 }
 
 bool UsbHotplugMonitor::isRunning() const {
-    return m_notifier != nullptr || m_io_port != nullptr;
+    return m_notifier != nullptr || m_io_port != nullptr || m_cm_notify != nullptr;
 }
 
 #ifdef Q_OS_LINUX
@@ -314,7 +326,132 @@ void UsbHotplugMonitor::scheduleAdd(const QString &busid) {
     });
 }
 
-#else  // !Q_OS_LINUX && !Q_OS_MACOS
+#elif defined(Q_OS_WIN)
+
+// GUID_DEVINTERFACE_USB_DEVICE (usbiodef.h): la interfaz que registra el driver de hub por cada dispositivo USB
+static const GUID kUsbDeviceInterface = {0xA5DCBF10L, 0x6530, 0x11D2, {0x90, 0x1F, 0x00, 0xC0, 0x4F, 0xB9, 0x51, 0xED}};
+
+// Hilo del pool de Windows: solo se avisa al objeto en su hilo. CM_Unregister_Notification() espera a que
+// terminen las llamadas en curso, y los eventos encolados para un objeto ya destruido se descartan.
+static DWORD CALLBACK cmNotifyCallback(HCMNOTIFICATION, PVOID context, CM_NOTIFY_ACTION action,
+                                       PCM_NOTIFY_EVENT_DATA, DWORD) {
+    if (action == CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL || action == CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL) {
+        QMetaObject::invokeMethod(static_cast<UsbHotplugMonitor *>(context), "winDeviceEvent", Qt::QueuedConnection);
+    }
+    return ERROR_SUCCESS;
+}
+
+static QMap<QString, QPair<QString, QString>> usbipdDevices(UsbDeviceList &list) {
+    QMap<QString, QPair<QString, QString>> ret;
+    for (const auto &dev : list.getDevices()) {
+        if (dev.busnum().isEmpty()) continue;
+        ret.insert(dev.busnum(), qMakePair(QString::asprintf("%04x", dev.vendorId() & 0xffff),
+                                           QString::asprintf("%04x", dev.productId() & 0xffff)));
+    }
+    return ret;
+}
+
+bool UsbHotplugMonitor::start() {
+    if (isRunning()) return true;
+
+    // Dispositivos presentes al empezar: sin ellos un "remove" no sabria que vid:pid tenia
+    UsbDeviceList initial;
+    initial.refreshBlocking();
+    m_known_devices = usbipdDevices(initial);
+
+    CM_NOTIFY_FILTER filter = {};
+    filter.cbSize = sizeof(filter);
+    filter.FilterType = CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE;
+    filter.u.DeviceInterface.ClassGuid = kUsbDeviceInterface;
+    HCMNOTIFICATION handle = nullptr;
+    const CONFIGRET cr = CM_Register_Notification(&filter, this, cmNotifyCallback, &handle);
+    if (cr != CR_SUCCESS) {
+        qWarning() << "[UsbHotplugMonitor] CM_Register_Notification failed, CONFIGRET" << cr;
+        m_known_devices.clear();
+        return false;
+    }
+    m_cm_notify = handle;
+
+    m_win_list = new UsbDeviceList();
+    m_win_list->setParent(this);
+    connect(m_win_list, &UsbDeviceList::updated, this, &UsbHotplugMonitor::winListUpdated);
+
+    qInfo() << "[UsbHotplugMonitor] Monitoring USB devices (CM_Register_Notification); present:"
+            << m_known_devices.keys();
+    return true;
+}
+
+void UsbHotplugMonitor::stop() {
+    if (m_cm_notify) {
+        CM_Unregister_Notification(static_cast<HCMNOTIFICATION>(m_cm_notify));
+        m_cm_notify = nullptr;
+    }
+    delete m_win_list;
+    m_win_list = nullptr;
+    m_win_debounce = m_win_listing = m_win_rescan_again = false;
+    m_known_devices.clear();
+}
+
+void UsbHotplugMonitor::winDeviceEvent() {
+    if (!m_cm_notify || m_win_debounce) return;
+    // Varias interfaces llegan seguidas (y el dispositivo tarda en asentarse): se lee la lista una vez,
+    // DEBOUNCE_MS despues del primer evento
+    m_win_debounce = true;
+    QTimer::singleShot(DEBOUNCE_MS, this, [this]() {
+        m_win_debounce = false;
+        winRescan();
+    });
+}
+
+void UsbHotplugMonitor::winRescan() {
+    if (!m_win_list) return;
+    if (m_win_listing) {
+        m_win_rescan_again = true;
+        return;
+    }
+    m_win_listing = true;
+    m_win_list->refresh();
+}
+
+void UsbHotplugMonitor::winListUpdated(bool ok) {
+    m_win_listing = false;
+    if (ok && m_win_list) {
+        const auto current = usbipdDevices(*m_win_list);
+        const auto previous = m_known_devices;
+        m_known_devices = current;
+        // Un busid con otro vid:pid es otro dispositivo en ese puerto: se quita el anterior y se anade el nuevo
+        for (auto it = previous.constBegin(); it != previous.constEnd(); ++it) {
+            if (current.value(it.key()) != it.value()) {
+                qInfo() << "[UsbHotplugMonitor] removed" << it.key() << it.value().first << it.value().second;
+                emit deviceRemoved(it.key(), it.value().first, it.value().second);
+            }
+        }
+        for (auto it = current.constBegin(); it != current.constEnd(); ++it) {
+            if (previous.value(it.key()) != it.value()) {
+                qInfo() << "[UsbHotplugMonitor] added" << it.key() << it.value().first << it.value().second;
+                emit deviceAdded(it.key(), it.value().first, it.value().second);
+            }
+        }
+    } else {
+        qWarning() << "[UsbHotplugMonitor] usbipd state failed; keeping the previous device list";
+    }
+    if (m_win_rescan_again) {
+        m_win_rescan_again = false;
+        winRescan();
+    }
+}
+
+void UsbHotplugMonitor::udevDataAvailable() {
+}
+
+void UsbHotplugMonitor::primeKnownDevices() {
+}
+
+void UsbHotplugMonitor::scheduleAdd(const QString &busid) {
+    Q_UNUSED(busid)
+}
+
+#else  // !Q_OS_LINUX && !Q_OS_MACOS && !Q_OS_WIN
 
 bool UsbHotplugMonitor::start() {
     qInfo() << "[UsbHotplugMonitor] Not supported on this platform";

@@ -10,6 +10,7 @@
 #include "qvdclient_global.h"
 
 class QSocketNotifier;
+class UsbDeviceList;
 struct udev;
 struct udev_monitor;
 struct IONotificationPort;
@@ -40,7 +41,15 @@ struct IONotificationPort;
  * by an add of the same busid within REENUM_GRACE_MS is taken as that and
  * ignored, so removals are reported REENUM_GRACE_MS late.
  *
- * Implemented on Linux and macOS; start() returns false elsewhere.
+ * Windows: CM_Register_Notification on GUID_DEVINTERFACE_USB_DEVICE (no
+ * window needed; Windows 8+). The callback runs on a thread-pool thread and
+ * only posts an event to this object; after DEBOUNCE_MS without more events
+ * "usbipd state" is read again and compared with the previous list
+ * (busid -> vid:pid), the same busids usbipd and the rest of the client use.
+ * Binding a device to usbipd (driver swap) produces interface events too, but
+ * the device keeps its busid and vid:pid in that list, so it is not reported.
+ *
+ * Implemented on Linux, macOS and Windows; start() returns false elsewhere.
  */
 class LIBQVDCLIENT_EXPORT UsbHotplugMonitor : public QObject {
     Q_OBJECT
@@ -75,6 +84,10 @@ class LIBQVDCLIENT_EXPORT UsbHotplugMonitor : public QObject {
 
    private slots:
     void udevDataAvailable();
+#ifdef Q_OS_WIN
+    void winDeviceEvent();
+    void winListUpdated(bool ok);
+#endif
 
    private:
     void primeKnownDevices();
@@ -94,6 +107,14 @@ class LIBQVDCLIENT_EXPORT UsbHotplugMonitor : public QObject {
     unsigned int m_io_removed = 0;  // io_iterator_t
     QMap<quint64, QString> m_io_entries;  // registry entry id -> busid
     QSet<QString> m_pending_removes;
+
+    // Windows (CM_Register_Notification + "usbipd state")
+    void winRescan();
+    void *m_cm_notify = nullptr;  // HCMNOTIFICATION
+    UsbDeviceList *m_win_list = nullptr;
+    bool m_win_debounce = false;      // a debounce timer is in flight
+    bool m_win_listing = false;       // "usbipd state" is running
+    bool m_win_rescan_again = false;  // events arrived while listing
 
     // busid -> (vid, pid) of currently present devices (for the remove case)
     QMap<QString, QPair<QString, QString>> m_known_devices;

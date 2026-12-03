@@ -146,6 +146,14 @@ void ConnectAudio::stop()
     qInfo() << "Stopping";
     m_system_pulse.stop();
     m_pulse.stop();
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+    // Leave the system's PulseAudio as we found it: unload the TCP module we loaded in it.
+    if (m_system_tcp_module >= 0) {
+        qInfo() << "Unloading module" << m_system_tcp_module << "from the system's PulseAudio";
+        m_system_pulse.sendCommand(QString("unload-module %1").arg(m_system_tcp_module));
+        m_system_tcp_module = -1;
+    }
+#endif
 }
 
 void ConnectAudio::pulseStarted()
@@ -166,7 +174,14 @@ void ConnectAudio::pulseStarted()
 
     qInfo() << "Both PA instances connected, setting up...";
 
-    m_system_pulse.sendCommand(QString("load-module module-native-protocol-tcp auth-anonymous=1 listen=127.0.0.1 port=%1").arg(m_secondary_audio_port));
+    // pactl prints the module index on success. If the load fails (a previous session or the user
+    // already has it loaded) nothing is recorded: that module is not ours to unload.
+    if (m_system_tcp_module < 0) {
+        bool ok = false;
+        const int index = m_system_pulse.sendCommand(QString("load-module module-native-protocol-tcp auth-anonymous=1 listen=127.0.0.1 port=%1").arg(m_secondary_audio_port)).trimmed().toInt(&ok);
+        if (ok)
+            m_system_tcp_module = index;
+    }
 
     m_pulse.sendCommand(QString("load-module module-native-protocol-tcp auth-anonymous=1 listen=127.0.0.1 port=%1").arg(m_audio_port));
     m_pulse.sendCommand(QString("load-module module-tunnel-sink-new sink_name=QVD server=tcp:127.0.0.1:%1 sink=@DEFAULT_SINK@").arg(m_secondary_audio_port));

@@ -44,14 +44,10 @@ if [ "$BUILD_NX" == "true" ] ; then
 
 fi
 
-docker_image=`docker images -q qvd-build-rocky:9`
-
-if [ -z "$docker_image" ] ; then
-   cd docker/rocky-9
-   bash -x build
-   cd "$curdir"
-   docker run "${SIGN_ARGS[@]}" -i -v $source_dir:/files:Z -v $curdir/output/rocky9:/out qvd-build-rocky:9 /files/build_nx $@
-else
-   docker run "${SIGN_ARGS[@]}" -i -v $source_dir:/files:Z -v $curdir/output/rocky9:/out qvd-build-rocky:9 /files/build_nx $@
-fi
+# Always run "docker build": it is a no-op with the layer cache, and it applies
+# changes in the Dockerfile (a cached image used to hide them, #105).
+cd docker/rocky-9
+bash -x build
+cd "$curdir"
+docker run "${SIGN_ARGS[@]}" -i -e GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || true)" -v $source_dir:/files:Z -v $curdir/output/rocky9:/out qvd-build-rocky:9 /files/build_nx $@
 rm -rf $source_dir

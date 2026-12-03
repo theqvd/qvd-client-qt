@@ -699,6 +699,10 @@ void MainWindow::credentialsFromProviderReady(const QString &username, const QSt
 
 void MainWindow::cancelButtonClicked() {
     qWarning() << "Cancelling active connection";
+    // Primero el backend (mata nxproxy): si se cierran antes los sockets, nxproxy ve la conexion
+    // caida y saca su dialogo «connection shut down» en un proceso huerfano.
+    if (m_client->getBackend())
+        m_client->getBackend()->stop();
     m_client->disconnectFromQVD();
 }
 

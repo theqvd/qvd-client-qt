@@ -14,6 +14,9 @@ cp -Rp README.md "$tempdir/$DIRNAME"
 cp -Rp LICENSE "$tempdir/$DIRNAME"
 cd "$tempdir"
 rm -rf $DIRNAME/libqvdclient/doc $DIRNAME/*user* $DIRNAME/build
+# The tarball has no .git: record the version so get_version gives the same
+# result inside the build container (without the suffix, which it adds again).
+$basedir/get_version > "$DIRNAME/qvd_version.txt"
 find "$DIRNAME" \( -name '*.o' -or -name '*save*' -or -name '*swp' -or -name '*out' -or -name '*stash' \) -print0 | xargs -0 rm -f
 
 tar -c --xz -f "$rootdir/$FILENAME.orig.tar.xz" "$DIRNAME"

@@ -41,6 +41,7 @@ private:
     quint16 m_audio_port = 4731;
     quint16 m_secondary_audio_port = 0;
     bool m_microphone = false;
+    int m_system_tcp_module = -1;  // index of the TCP module we loaded in the system's PulseAudio
 
 };
 

@@ -80,6 +80,18 @@ void QVDNXBackend::start(QTcpSocket *socket) {
 void QVDNXBackend::stop() {
     qInfo() << "Stopping NXProxy";
 
+    if (m_process.state() != QProcess::NotRunning) {
+        // Antes de parar el X propio (macOS/Windows), como en XServerClosedByUser: si cae primero,
+        // nxproxy ve la perdida del X y saca el dialogo.
+        // Cierre con nxproxy aun vivo (cancelar, SIGTERM): con SIGTERM nxproxy saca su dialogo
+        // «The connection with the remote server was shut down» en un proceso aparte que queda
+        // huerfano. Se mata en seco a el y a sus hijos, como en XServerClosedByUser.
+#ifndef Q_OS_WIN
+        QProcess::execute("/usr/bin/pkill", {"-KILL", "-P", QString::number(m_process.processId())});
+#endif
+        m_x_closed_by_user = true;  // fin pedido por nosotros: processFinished no lo toma por un fallo
+        m_process.kill();
+    }
     // The X server was started for this session only: end it with the session
     // (normal end, disconnection or error), the next connection starts its own.
     m_x_server_launcher.stop();

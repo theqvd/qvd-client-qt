@@ -1,4 +1,6 @@
 #include <QDebug>
+#include <functional>
+#include <cstring>
 #include <QEventLoop>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -8,6 +10,12 @@
 #include <QSslError>
 #include <QTextStream>
 #include <QVariantMap>
+#ifdef Q_OS_UNIX
+#include <QSocketNotifier>
+#include <csignal>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 #include "qvdconnectionparameters.h"
 
@@ -187,6 +195,56 @@ int runListVMs(QVDConnectionParameters *params) {
     return exitCode;
 }
 
+#ifdef Q_OS_UNIX
+// SIGTERM/SIGINT/SIGHUP in --connect-to-vm: without this the process dies on the spot and the
+// X server, window manager and nxproxy it started are left running (orphaned). The handler only
+// writes to a pipe (async-signal-safe); the cleanup runs on the main thread via QSocketNotifier.
+// SA_RESETHAND: a second signal kills the client the usual way if the cleanup hangs.
+static int g_cli_term_pipe[2] = {-1, -1};
+
+static void cliTermHandler(int sig) {
+    const char c = static_cast<char>(sig);
+    ssize_t r = write(g_cli_term_pipe[1], &c, 1);
+    (void)r;
+}
+
+static QSocketNotifier *installCliTermHandler(const std::function<void(int)> &onSignal) {
+    if (pipe(g_cli_term_pipe) != 0)
+        return nullptr;
+    fcntl(g_cli_term_pipe[0], F_SETFD, FD_CLOEXEC);
+    fcntl(g_cli_term_pipe[1], F_SETFD, FD_CLOEXEC);
+    auto *notifier = new QSocketNotifier(g_cli_term_pipe[0], QSocketNotifier::Read);
+    QObject::connect(notifier, &QSocketNotifier::activated, notifier, [onSignal, notifier]() {
+        char c = 0;
+        if (read(g_cli_term_pipe[0], &c, 1) == 1) {
+            notifier->setEnabled(false);
+            onSignal(static_cast<int>(c));
+        }
+    });
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = cliTermHandler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESETHAND;
+    sigaction(SIGTERM, &sa, nullptr);
+    sigaction(SIGINT, &sa, nullptr);
+    sigaction(SIGHUP, &sa, nullptr);
+    return notifier;
+}
+
+static void removeCliTermHandler(QSocketNotifier *notifier) {
+    signal(SIGTERM, SIG_DFL);
+    signal(SIGINT, SIG_DFL);
+    signal(SIGHUP, SIG_DFL);
+    delete notifier;
+    for (int &fd : g_cli_term_pipe) {
+        if (fd >= 0)
+            close(fd);
+        fd = -1;
+    }
+}
+#endif
+
 int runConnectToVM(QVDConnectionParameters *params) {
     QTextStream out_stream(stdout, QIODevice::WriteOnly);
     QTextStream err_stream(stderr, QIODevice::WriteOnly);
@@ -270,8 +328,25 @@ int runConnectToVM(QVDConnectionParameters *params) {
     });
     // Wait for backend process to finish before quitting the loop
     QObject::connect(backend, &QVDBackend::processExited, loop, &QEventLoop::quit);
+#ifdef Q_OS_UNIX
+    // Same cleanup as the socketError path: stop the backend (nxproxy, X server), disconnect, quit.
+    int term_signal = 0;
+    QSocketNotifier *term_notifier = installCliTermHandler([client, loop, backend, &term_signal](int sig) {
+        qInfo() << "[runConnectToVM] signal" << sig << "received, closing the session";
+        term_signal = sig;
+        backend->stop();
+        client->disconnectFromQVD();
+        QMetaObject::invokeMethod(loop, "quit", Qt::QueuedConnection);
+    });
+#endif
     client->connectToQVD();
     loop->exec();
+#ifdef Q_OS_UNIX
+    removeCliTermHandler(term_notifier);
+    // Stopping the backend reports its own errors (X server killed...): the signal decides the exit code.
+    if (term_signal)
+        exitCode = 128 + term_signal;
+#endif
     qDebug() << "[runConnectToVM] loop->exec() returned, exitCode:" << exitCode;
     if (exitCode == 3) {
         delete client;

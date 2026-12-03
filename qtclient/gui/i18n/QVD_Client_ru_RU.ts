@@ -271,6 +271,58 @@ Please configure a server to connect to.</source>
         <translation>Запуск из исходного кода
 </translation>
     </message>
+    <message>
+        <source>Re-share reconnected USB devices automatically</source>
+        <translation>Автоматически повторно предоставлять доступ к переподключённым USB-устройствам</translation>
+    </message>
+    <message>
+        <source>If a shared USB device is unplugged during the session, share it again automatically when it is plugged back in</source>
+        <translation>Если общее USB-устройство отключено во время сеанса, при повторном подключении доступ к нему будет предоставлен снова автоматически</translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>Подключение…</translation>
+    </message>
+    <message>
+        <source>Starting the VM...</source>
+        <translation>Запуск виртуальной машины…</translation>
+    </message>
+    <message>
+        <source>Opening the session...</source>
+        <translation>Открытие сеанса…</translation>
+    </message>
+    <message>
+        <source>Enabling the QVD USB service...</source>
+        <translation>Включение службы USB QVD…</translation>
+    </message>
+    <message>
+        <source>QVD USB service ready.</source>
+        <translation>Служба USB QVD готова.</translation>
+    </message>
+    <message>
+        <source>The QVD USB service does not respond. Restart the Mac; if it still does not respond, check that "%1" is allowed in System Settings &gt; General &gt; Login Items.</source>
+        <translation>Служба USB QVD не отвечает. Перезагрузите Mac; если она по-прежнему не отвечает, убедитесь, что «%1» разрешена в Системных настройках &gt; Основные &gt; Объекты входа.</translation>
+    </message>
+    <message>
+        <source>macOS needs your permission to run the QVD USB service: allow "%1" in System Settings &gt; General &gt; Login Items.</source>
+        <translation>macOS требуется ваше разрешение на запуск службы USB QVD: разрешите «%1» в Системных настройках &gt; Основные &gt; Объекты входа.</translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation>Открыть Системные настройки</translation>
+    </message>
+    <message>
+        <source>The QVD USB service could not be enabled: %1</source>
+        <translation>Не удалось включить службу USB QVD: %1</translation>
+    </message>
+    <message>
+        <source>USB redirection needs the QVD USB service, which is enabled together with USB redirection.</source>
+        <translation>Для перенаправления USB нужна служба USB QVD, которая включается вместе с перенаправлением USB.</translation>
+    </message>
+    <message>
+        <source>Enable service</source>
+        <translation>Включить службу</translation>
+    </message>
 </context>
 <context>
     <name>SSLErrorDialog</name>
@@ -314,6 +366,62 @@ Please configure a server to connect to.</source>
         <source>Cancel</source>
         <translation>Отмена</translation>
     </message>
+    <message>
+        <source>Server certificate</source>
+        <translation>Сертификат сервера</translation>
+    </message>
+    <message>
+        <source>Severity</source>
+        <translation>Серьёзность</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>Ошибка</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Средняя</translation>
+    </message>
+    <message>
+        <source>The certificate is self-signed and untrusted</source>
+        <translation>Сертификат является самоподписанным и не является доверенным</translation>
+    </message>
+    <message>
+        <source>The root certificate of the chain is self-signed and untrusted</source>
+        <translation>Корневой сертификат цепочки является самоподписанным и не является доверенным</translation>
+    </message>
+    <message>
+        <source>The root CA certificate is not trusted for this purpose</source>
+        <translation>Корневой сертификат ЦС не является доверенным для этой цели</translation>
+    </message>
+    <message>
+        <source>The issuer certificate could not be found</source>
+        <translation>Не удалось найти сертификат издателя</translation>
+    </message>
+    <message>
+        <source>No certificates could be verified</source>
+        <translation>Не удалось проверить ни один сертификат</translation>
+    </message>
+    <message>
+        <source>The certificate has expired</source>
+        <translation>Срок действия сертификата истёк</translation>
+    </message>
+    <message>
+        <source>The certificate is not yet valid</source>
+        <translation>Сертификат ещё не действителен</translation>
+    </message>
+    <message>
+        <source>The host name did not match any of the valid hosts for this certificate</source>
+        <translation>Имя узла не совпадает ни с одним из допустимых узлов для этого сертификата</translation>
+    </message>
+    <message>
+        <source>The certificate has been revoked</source>
+        <translation>Сертификат отозван</translation>
+    </message>
+    <message>
+        <source>The root CA certificate is marked to reject the specified purpose</source>
+        <translation>Корневой сертификат ЦС помечен как отклоняющий указанную цель</translation>
+    </message>
 </context>
 <context>
     <name>TotpEnrollment</name>
@@ -332,6 +440,92 @@ Please configure a server to connect to.</source>
     <message>
         <source>(no message has been set)</source>
         <translation>(сообщение не установлено)</translation>
+    </message>
+</context>
+<context>
+    <name>USBDeviceListModel</name>
+    <message>
+        <source>Keyboard or mouse: not allowed</source>
+        <translation>Клавиатура или мышь: не разрешено</translation>
+    </message>
+    <message>
+        <source>Network adapter: not allowed</source>
+        <translation>Сетевой адаптер: не разрешено</translation>
+    </message>
+    <message>
+        <source>Built-in device: not allowed</source>
+        <translation>Встроенное устройство: не разрешено</translation>
+    </message>
+    <message>
+        <source>Disk in use: eject it first</source>
+        <translation>Диск используется: сначала извлеките его</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation>Не разрешено</translation>
+    </message>
+    <message>
+        <source>An administrator can allow this device by adding %1 to AllowVidPid in /Library/Preferences/com.theqvd.client.usbipd.plist.</source>
+        <translation>Администратор может разрешить это устройство, добавив %1 в AllowVidPid в файле /Library/Preferences/com.theqvd.client.usbipd.plist.</translation>
+    </message>
+    <message>
+        <source>Keyboards and mice cannot be shared: the remote desktop would receive everything typed or clicked with them.</source>
+        <translation>Клавиатуры и мыши нельзя предоставлять в общий доступ: удалённый рабочий стол получил бы всё, что вводится или нажимается с их помощью.</translation>
+    </message>
+    <message>
+        <source>Network adapters cannot be shared: the remote desktop would get direct access to the network this adapter is connected to.</source>
+        <translation>Сетевые адаптеры нельзя предоставлять в общий доступ: удалённый рабочий стол получил бы прямой доступ к сети, к которой подключён адаптер.</translation>
+    </message>
+    <message>
+        <source>Built-in or non-removable devices of this Mac cannot be shared.</source>
+        <translation>Встроенные или несъёмные устройства этого Mac нельзя предоставлять в общий доступ.</translation>
+    </message>
+    <message>
+        <source>This disk has volumes mounted on this Mac. Eject them in the Finder first: sharing a disk in use can corrupt its data.</source>
+        <translation>На этом диске есть тома, смонтированные на этом Mac. Сначала извлеките их в Finder: предоставление диска, который используется, может повредить его данные.</translation>
+    </message>
+    <message>
+        <source>The QVD USB service does not allow sharing this device.</source>
+        <translation>Служба USB QVD не разрешает предоставлять это устройство.</translation>
+    </message>
+    <message>
+        <source>Manufacturer</source>
+        <translation>Производитель</translation>
+    </message>
+    <message>
+        <source>Product</source>
+        <translation>Продукт</translation>
+    </message>
+    <message>
+        <source>Serial</source>
+        <translation>Серийный номер</translation>
+    </message>
+    <message>
+        <source>Hardware ID</source>
+        <translation>Аппаратный ID</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Состояние</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Problem code: %1</source>
+        <translation>Код проблемы: %1</translation>
+    </message>
+</context>
+<context>
+    <name>CommandLineParser</name>
+    <message>
+        <source>Register the USB redirection service and exit (it still has to be allowed in System Settings &gt; General &gt; Login Items)</source>
+        <translation>Регистрирует службу перенаправления USB и завершает работу (её всё равно нужно разрешить в Системных настройках &gt; Основные &gt; Объекты входа)</translation>
+    </message>
+    <message>
+        <source>Unregister the USB redirection service and exit (run it before removing the application)</source>
+        <translation>Отменяет регистрацию службы перенаправления USB и завершает работу (выполните перед удалением приложения)</translation>
     </message>
 </context>
 </TS>

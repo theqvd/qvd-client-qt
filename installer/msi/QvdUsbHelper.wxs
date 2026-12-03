@@ -6,7 +6,7 @@
   falle — ver installer/msi/README.md.
 
   Instala únicamente el servicio privilegiado QvdUsbHelper (LocalSystem) y
-  el grupo local "QVD USB Users" que necesita para su pipe ACL-restringido,
+  el grupo local "QvdUsbUsers" que necesita para su pipe ACL-restringido,
   replicando exactamente los mismos comandos que ya usa
   installscript.qs::setupUsbHelperService() (QtIFW), para no introducir un
   segundo comportamiento divergente del ya validado.
@@ -74,8 +74,15 @@
       "el grupo ya existe" (exit code 2) es un resultado tolerado allí y
       debe serlo aquí también.
     -->
+    <!--
+      El nombre tiene que ser el que busca el servicio (QVD_GROUP_NAME en
+      qvdusbhelper_service.cpp) y el que crea installscript.qs: QvdUsbUsers.
+      Con "QVD USB Users" el servicio no lo encontraba y abría el pipe a
+      Authenticated Users (qvdusbhelper.log: "local group 'QvdUsbUsers' not
+      found; falling back to Authenticated Users").
+    -->
     <SetProperty Id="CreateUsbGroup"
-                 Value="&quot;net.exe&quot; localgroup &quot;QVD USB Users&quot; /add /comment:&quot;QVD USB helper authorized users&quot;"
+                 Value="&quot;net.exe&quot; localgroup QvdUsbUsers /add /comment:&quot;QVD USB helper authorized users&quot;"
                  Before="CreateUsbGroup"
                  Sequence="execute" />
     <CustomAction Id="CreateUsbGroup"
@@ -105,9 +112,17 @@
       Fix aquí: usar el SID bien conocido del grupo integrado "Users"
       (S-1-5-32-545, independiente de idioma) vía PowerShell en vez de
       net.exe con el nombre localizado.
+
+      Pero no el grupo Users (S-1-5-32-545): Windows no expande un grupo
+      local metido en otro grupo local al construir el token, así que sus
+      usuarios no quedaban en QvdUsbUsers y el pipe les daba "Access denied"
+      (comprobado con whoami /groups en la VM 503). Se mete Authenticated
+      Users (S-1-5-11), que sí se expande (es lo que hace el propio grupo
+      Users). Para restringir el USB a unos usuarios, el administrador lo
+      quita del grupo y añade a esos usuarios.
     -->
     <SetProperty Id="AddUsersToUsbGroup"
-                 Value="&quot;powershell.exe&quot; -NoProfile -Command &quot;Add-LocalGroupMember -Group 'QVD USB Users' -Member (Get-LocalGroup -SID 'S-1-5-32-545')&quot;"
+                 Value="&quot;powershell.exe&quot; -NoProfile -Command &quot;Add-LocalGroupMember -Group QvdUsbUsers -Member 'S-1-5-11'&quot;"
                  Before="AddUsersToUsbGroup"
                  Sequence="execute" />
     <CustomAction Id="AddUsersToUsbGroup"
@@ -118,7 +133,7 @@
                   Impersonate="no" />
 
     <SetProperty Id="RemoveUsbGroup"
-                 Value="&quot;net.exe&quot; localgroup &quot;QVD USB Users&quot; /delete"
+                 Value="&quot;net.exe&quot; localgroup QvdUsbUsers /delete"
                  Before="RemoveUsbGroup"
                  Sequence="execute" />
     <CustomAction Id="RemoveUsbGroup"

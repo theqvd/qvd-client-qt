@@ -271,6 +271,58 @@ Please configure a server to connect to.</source>
         <translation>從原始碼執行
 </translation>
     </message>
+    <message>
+        <source>Re-share reconnected USB devices automatically</source>
+        <translation>自動重新共享重新連接的 USB 裝置</translation>
+    </message>
+    <message>
+        <source>If a shared USB device is unplugged during the session, share it again automatically when it is plugged back in</source>
+        <translation>如果工作階段期間共享的 USB 裝置被拔除，重新插入時將自動再次共享</translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>正在連線…</translation>
+    </message>
+    <message>
+        <source>Starting the VM...</source>
+        <translation>正在啟動虛擬機器…</translation>
+    </message>
+    <message>
+        <source>Opening the session...</source>
+        <translation>正在開啟工作階段…</translation>
+    </message>
+    <message>
+        <source>Enabling the QVD USB service...</source>
+        <translation>正在啟用 QVD USB 服務…</translation>
+    </message>
+    <message>
+        <source>QVD USB service ready.</source>
+        <translation>QVD USB 服務已就緒。</translation>
+    </message>
+    <message>
+        <source>The QVD USB service does not respond. Restart the Mac; if it still does not respond, check that "%1" is allowed in System Settings &gt; General &gt; Login Items.</source>
+        <translation>QVD USB 服務沒有回應。請重新啟動 Mac；如果仍然沒有回應，請檢查「%1」是否已在「系統設定 &gt; 一般 &gt; 登入項目」中允許。</translation>
+    </message>
+    <message>
+        <source>macOS needs your permission to run the QVD USB service: allow "%1" in System Settings &gt; General &gt; Login Items.</source>
+        <translation>macOS 需要您的許可才能執行 QVD USB 服務：請在「系統設定 &gt; 一般 &gt; 登入項目」中允許「%1」。</translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation>打開系統設定</translation>
+    </message>
+    <message>
+        <source>The QVD USB service could not be enabled: %1</source>
+        <translation>無法啟用 QVD USB 服務：%1</translation>
+    </message>
+    <message>
+        <source>USB redirection needs the QVD USB service, which is enabled together with USB redirection.</source>
+        <translation>USB 重新導向需要 QVD USB 服務，該服務會隨 USB 重新導向一併啟用。</translation>
+    </message>
+    <message>
+        <source>Enable service</source>
+        <translation>啟用服務</translation>
+    </message>
 </context>
 <context>
     <name>SSLErrorDialog</name>
@@ -314,6 +366,62 @@ Please configure a server to connect to.</source>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
+    <message>
+        <source>Server certificate</source>
+        <translation>伺服器憑證</translation>
+    </message>
+    <message>
+        <source>Severity</source>
+        <translation>嚴重性</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>錯誤</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>中</translation>
+    </message>
+    <message>
+        <source>The certificate is self-signed and untrusted</source>
+        <translation>憑證為自我簽署，不受信任</translation>
+    </message>
+    <message>
+        <source>The root certificate of the chain is self-signed and untrusted</source>
+        <translation>憑證鏈的根憑證為自我簽署，不受信任</translation>
+    </message>
+    <message>
+        <source>The root CA certificate is not trusted for this purpose</source>
+        <translation>根 CA 憑證不被信任用於此用途</translation>
+    </message>
+    <message>
+        <source>The issuer certificate could not be found</source>
+        <translation>找不到簽發者憑證</translation>
+    </message>
+    <message>
+        <source>No certificates could be verified</source>
+        <translation>無法驗證任何憑證</translation>
+    </message>
+    <message>
+        <source>The certificate has expired</source>
+        <translation>憑證已過期</translation>
+    </message>
+    <message>
+        <source>The certificate is not yet valid</source>
+        <translation>憑證尚未生效</translation>
+    </message>
+    <message>
+        <source>The host name did not match any of the valid hosts for this certificate</source>
+        <translation>主機名稱與此憑證的任何有效主機都不相符</translation>
+    </message>
+    <message>
+        <source>The certificate has been revoked</source>
+        <translation>憑證已被撤銷</translation>
+    </message>
+    <message>
+        <source>The root CA certificate is marked to reject the specified purpose</source>
+        <translation>根 CA 憑證被標記為拒絕指定的用途</translation>
+    </message>
 </context>
 <context>
     <name>TotpEnrollment</name>
@@ -332,6 +440,92 @@ Please configure a server to connect to.</source>
     <message>
         <source>(no message has been set)</source>
         <translation>（未設定訊息）</translation>
+    </message>
+</context>
+<context>
+    <name>USBDeviceListModel</name>
+    <message>
+        <source>Keyboard or mouse: not allowed</source>
+        <translation>鍵盤或滑鼠：不允許</translation>
+    </message>
+    <message>
+        <source>Network adapter: not allowed</source>
+        <translation>網路介面卡：不允許</translation>
+    </message>
+    <message>
+        <source>Built-in device: not allowed</source>
+        <translation>內建裝置：不允許</translation>
+    </message>
+    <message>
+        <source>Disk in use: eject it first</source>
+        <translation>磁碟使用中：請先退出</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation>不允許</translation>
+    </message>
+    <message>
+        <source>An administrator can allow this device by adding %1 to AllowVidPid in /Library/Preferences/com.theqvd.client.usbipd.plist.</source>
+        <translation>管理員可以將 %1 加入 /Library/Preferences/com.theqvd.client.usbipd.plist 中的 AllowVidPid 來允許此裝置。</translation>
+    </message>
+    <message>
+        <source>Keyboards and mice cannot be shared: the remote desktop would receive everything typed or clicked with them.</source>
+        <translation>鍵盤和滑鼠無法共享：遠端桌面會收到用它們輸入或點按的所有內容。</translation>
+    </message>
+    <message>
+        <source>Network adapters cannot be shared: the remote desktop would get direct access to the network this adapter is connected to.</source>
+        <translation>網路介面卡無法共享：遠端桌面將可直接存取該介面卡所連接的網路。</translation>
+    </message>
+    <message>
+        <source>Built-in or non-removable devices of this Mac cannot be shared.</source>
+        <translation>此 Mac 的內建或不可移除裝置無法共享。</translation>
+    </message>
+    <message>
+        <source>This disk has volumes mounted on this Mac. Eject them in the Finder first: sharing a disk in use can corrupt its data.</source>
+        <translation>此磁碟有磁碟區已掛載到此 Mac 上。請先在 Finder 中退出它們：共享使用中的磁碟可能會損壞其資料。</translation>
+    </message>
+    <message>
+        <source>The QVD USB service does not allow sharing this device.</source>
+        <translation>QVD USB 服務不允許共享此裝置。</translation>
+    </message>
+    <message>
+        <source>Manufacturer</source>
+        <translation>製造商</translation>
+    </message>
+    <message>
+        <source>Product</source>
+        <translation>產品</translation>
+    </message>
+    <message>
+        <source>Serial</source>
+        <translation>序號</translation>
+    </message>
+    <message>
+        <source>Hardware ID</source>
+        <translation>硬體 ID</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>狀態</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Problem code: %1</source>
+        <translation>問題代碼：%1</translation>
+    </message>
+</context>
+<context>
+    <name>CommandLineParser</name>
+    <message>
+        <source>Register the USB redirection service and exit (it still has to be allowed in System Settings &gt; General &gt; Login Items)</source>
+        <translation>註冊 USB 重新導向服務並結束（仍需在「系統設定 &gt; 一般 &gt; 登入項目」中允許）</translation>
+    </message>
+    <message>
+        <source>Unregister the USB redirection service and exit (run it before removing the application)</source>
+        <translation>取消註冊 USB 重新導向服務並結束（移除應用程式之前執行）</translation>
     </message>
 </context>
 </TS>

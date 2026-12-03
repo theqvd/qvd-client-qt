@@ -271,6 +271,58 @@ Please configure a server to connect to.</source>
         <translation>ソースから実行
 </translation>
     </message>
+    <message>
+        <source>Re-share reconnected USB devices automatically</source>
+        <translation>再接続された USB デバイスを自動的に再共有する</translation>
+    </message>
+    <message>
+        <source>If a shared USB device is unplugged during the session, share it again automatically when it is plugged back in</source>
+        <translation>セッション中に共有していた USB デバイスが取り外された場合、再び接続したときに自動的に再共有します</translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>接続中…</translation>
+    </message>
+    <message>
+        <source>Starting the VM...</source>
+        <translation>VM を起動しています…</translation>
+    </message>
+    <message>
+        <source>Opening the session...</source>
+        <translation>セッションを開いています…</translation>
+    </message>
+    <message>
+        <source>Enabling the QVD USB service...</source>
+        <translation>QVD USB サービスを有効にしています…</translation>
+    </message>
+    <message>
+        <source>QVD USB service ready.</source>
+        <translation>QVD USB サービスの準備ができました。</translation>
+    </message>
+    <message>
+        <source>The QVD USB service does not respond. Restart the Mac; if it still does not respond, check that "%1" is allowed in System Settings &gt; General &gt; Login Items.</source>
+        <translation>QVD USB サービスが応答しません。Mac を再起動してください。それでも応答しない場合は、「システム設定 &gt; 一般 &gt; ログイン項目」で「%1」が許可されているか確認してください。</translation>
+    </message>
+    <message>
+        <source>macOS needs your permission to run the QVD USB service: allow "%1" in System Settings &gt; General &gt; Login Items.</source>
+        <translation>QVD USB サービスを実行するには macOS の許可が必要です。「システム設定 &gt; 一般 &gt; ログイン項目」で「%1」を許可してください。</translation>
+    </message>
+    <message>
+        <source>Open System Settings</source>
+        <translation>システム設定を開く</translation>
+    </message>
+    <message>
+        <source>The QVD USB service could not be enabled: %1</source>
+        <translation>QVD USB サービスを有効にできませんでした: %1</translation>
+    </message>
+    <message>
+        <source>USB redirection needs the QVD USB service, which is enabled together with USB redirection.</source>
+        <translation>USB リダイレクトには QVD USB サービスが必要です。このサービスは USB リダイレクトと同時に有効になります。</translation>
+    </message>
+    <message>
+        <source>Enable service</source>
+        <translation>サービスを有効にする</translation>
+    </message>
 </context>
 <context>
     <name>SSLErrorDialog</name>
@@ -314,6 +366,62 @@ Please configure a server to connect to.</source>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
+    <message>
+        <source>Server certificate</source>
+        <translation>サーバ証明書</translation>
+    </message>
+    <message>
+        <source>Severity</source>
+        <translation>重大度</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>エラー</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>中</translation>
+    </message>
+    <message>
+        <source>The certificate is self-signed and untrusted</source>
+        <translation>証明書は自己署名であり、信頼されていません</translation>
+    </message>
+    <message>
+        <source>The root certificate of the chain is self-signed and untrusted</source>
+        <translation>チェーンのルート証明書は自己署名であり、信頼されていません</translation>
+    </message>
+    <message>
+        <source>The root CA certificate is not trusted for this purpose</source>
+        <translation>ルート CA 証明書はこの用途では信頼されていません</translation>
+    </message>
+    <message>
+        <source>The issuer certificate could not be found</source>
+        <translation>発行者の証明書が見つかりません</translation>
+    </message>
+    <message>
+        <source>No certificates could be verified</source>
+        <translation>検証できた証明書がありません</translation>
+    </message>
+    <message>
+        <source>The certificate has expired</source>
+        <translation>証明書の有効期限が切れています</translation>
+    </message>
+    <message>
+        <source>The certificate is not yet valid</source>
+        <translation>証明書はまだ有効ではありません</translation>
+    </message>
+    <message>
+        <source>The host name did not match any of the valid hosts for this certificate</source>
+        <translation>ホスト名が、この証明書で有効などのホストとも一致しません</translation>
+    </message>
+    <message>
+        <source>The certificate has been revoked</source>
+        <translation>証明書は失効しています</translation>
+    </message>
+    <message>
+        <source>The root CA certificate is marked to reject the specified purpose</source>
+        <translation>ルート CA 証明書は、指定された用途を拒否するようにマークされています</translation>
+    </message>
 </context>
 <context>
     <name>TotpEnrollment</name>
@@ -332,6 +440,92 @@ Please configure a server to connect to.</source>
     <message>
         <source>(no message has been set)</source>
         <translation>（メッセージが設定されていません）</translation>
+    </message>
+</context>
+<context>
+    <name>USBDeviceListModel</name>
+    <message>
+        <source>Keyboard or mouse: not allowed</source>
+        <translation>キーボードまたはマウス: 許可されていません</translation>
+    </message>
+    <message>
+        <source>Network adapter: not allowed</source>
+        <translation>ネットワークアダプタ: 許可されていません</translation>
+    </message>
+    <message>
+        <source>Built-in device: not allowed</source>
+        <translation>内蔵デバイス: 許可されていません</translation>
+    </message>
+    <message>
+        <source>Disk in use: eject it first</source>
+        <translation>ディスクは使用中です: 先に取り出してください</translation>
+    </message>
+    <message>
+        <source>Not allowed</source>
+        <translation>許可されていません</translation>
+    </message>
+    <message>
+        <source>An administrator can allow this device by adding %1 to AllowVidPid in /Library/Preferences/com.theqvd.client.usbipd.plist.</source>
+        <translation>管理者は、/Library/Preferences/com.theqvd.client.usbipd.plist の AllowVidPid に %1 を追加することで、このデバイスを許可できます。</translation>
+    </message>
+    <message>
+        <source>Keyboards and mice cannot be shared: the remote desktop would receive everything typed or clicked with them.</source>
+        <translation>キーボードとマウスは共有できません。リモートデスクトップに、それらで入力またはクリックした内容がすべて渡されてしまいます。</translation>
+    </message>
+    <message>
+        <source>Network adapters cannot be shared: the remote desktop would get direct access to the network this adapter is connected to.</source>
+        <translation>ネットワークアダプタは共有できません。リモートデスクトップが、そのアダプタが接続されているネットワークに直接アクセスできてしまいます。</translation>
+    </message>
+    <message>
+        <source>Built-in or non-removable devices of this Mac cannot be shared.</source>
+        <translation>この Mac の内蔵デバイスまたは取り外せないデバイスは共有できません。</translation>
+    </message>
+    <message>
+        <source>This disk has volumes mounted on this Mac. Eject them in the Finder first: sharing a disk in use can corrupt its data.</source>
+        <translation>このディスクのボリュームがこの Mac にマウントされています。先に Finder で取り出してください。使用中のディスクを共有すると、データが破損するおそれがあります。</translation>
+    </message>
+    <message>
+        <source>The QVD USB service does not allow sharing this device.</source>
+        <translation>QVD USB サービスはこのデバイスの共有を許可していません。</translation>
+    </message>
+    <message>
+        <source>Manufacturer</source>
+        <translation>製造元</translation>
+    </message>
+    <message>
+        <source>Product</source>
+        <translation>製品</translation>
+    </message>
+    <message>
+        <source>Serial</source>
+        <translation>シリアル番号</translation>
+    </message>
+    <message>
+        <source>Hardware ID</source>
+        <translation>ハードウェア ID</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>ステータス</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Problem code: %1</source>
+        <translation>問題コード: %1</translation>
+    </message>
+</context>
+<context>
+    <name>CommandLineParser</name>
+    <message>
+        <source>Register the USB redirection service and exit (it still has to be allowed in System Settings &gt; General &gt; Login Items)</source>
+        <translation>USB リダイレクトサービスを登録して終了します（「システム設定 &gt; 一般 &gt; ログイン項目」での許可は引き続き必要です）</translation>
+    </message>
+    <message>
+        <source>Unregister the USB redirection service and exit (run it before removing the application)</source>
+        <translation>USB リダイレクトサービスの登録を解除して終了します（アプリケーションを削除する前に実行してください）</translation>
     </message>
 </context>
 </TS>

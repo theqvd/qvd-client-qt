@@ -12,6 +12,8 @@ RUN dnf install -y rpm-build make cmake rpm-sign expect
 # qvdclient-qt dependencies
 RUN dnf install -y checkpolicy selinux-policy-devel
 RUN dnf install -y qt5-qtbase-devel qt5-qtcharts-devel qt5-linguist libX11-devel libXt-devel libxkbfile-devel
+# libudev for USB hot-plug monitoring (libqvdclient, issue #38; #105)
+RUN dnf install -y systemd-devel
 
 
 # nxproxy dependencies

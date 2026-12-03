@@ -44,6 +44,11 @@ override_dh_auto_install:
 		debian/tmp/etc/apparmor.d/qvd-sftp-server
 	install -D -m 0644 vendor/security/apparmor/tunables/qvd-sftp-server \
 		debian/tmp/etc/apparmor.d/tunables/qvd-sftp-server
+	# FreeRDP 3 (freerdp3-x11) only installs xfreerdp3. findBin() looks in
+	# /usr/lib/qvd/bin before /usr/bin and ignores a dangling link (it checks
+	# with QFile::exists), so with only FreeRDP 2 installed it falls through
+	# to /usr/bin/xfreerdp.
+	ln -sf /usr/bin/xfreerdp3 debian/tmp/usr/lib/qvd/bin/xfreerdp
 
 binary-arch: build install
 	dh_installmenu

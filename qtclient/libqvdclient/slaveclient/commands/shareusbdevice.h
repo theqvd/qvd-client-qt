@@ -60,7 +60,7 @@ class ShareUSBDevice : public QVDSlaveCommand {
     bool sendDeviceInfo(int sock_fd);
 
     QString m_busid = "";
-    // Device expected at m_busid (0/0: any). macOS only: the qvd-usbipd service refuses another one.
+    // Device expected at m_busid (0/0: any). macOS (the qvd-usbipd service) and Windows (usbipd state) refuse another one.
     quint16 m_expected_vid = 0;
     quint16 m_expected_pid = 0;
     QString m_usbip_command = "/usr/bin/usbip";
