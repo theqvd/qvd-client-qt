@@ -2,7 +2,7 @@
 Receta reproducible del cliente QVD para Windows SIN USB: portable .zip y
 qvd-client-nousbip-<Version>.msi, sin firmar, desde un checkout git limpio.
 
-    .\installer\msi-app\release-nousbip.ps1 -Version 5.1.3 -OutDir C:\out\5.1.3
+    .\installer\msi-app\release-nousbip.ps1 -Version 5.2.1 -OutDir C:\out\5.2.1
 
 La versión es explícita (no depende de "git describe"). Requisitos en la
 máquina de build: VS2019 (MSVC 14.29), Qt 5.15.2 msvc2019_64, CMake, Ninja,

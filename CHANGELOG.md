@@ -7,6 +7,20 @@ The format is based on Keep a Changelog (https://keepachangelog.com/en/1.0.0/) a
 ### Added
 - (placeholder) Add new items here.
 
+## [5.2.1] - 2026-12-03
+### Added
+- Linux: the .deb and .rpm packages recommend `qvd-pulseaudio` (compressed audio needs it).
+- Linux: the .rpm owns `/usr/lib/qvd` and `/usr/share/QVD_Client`, so `dnf remove` leaves nothing behind.
+- README: install section for Ubuntu and Rocky Linux (EPEL and CRB are needed on Rocky).
+
+### Fixed
+- macOS: the client starts its own PulseAudio whenever audio is enabled, with or without compression (before, without compression nothing listened on the audio port and there was no sound).
+- CLI: boolean options accept `true`/`false` (`--audio-compression false`) and still work as plain flags.
+- macOS: the temporary PulseAudio `.pa` file is removed when the client exits.
+- macOS: the lines of the client's PulseAudio are logged with their own level (error, warning, info, debug); no more false `CRIT Failed to find default.pa` entries.
+- Portable mode: the log goes to `Data/logs` next to the executable even though it is opened before the application object exists (it went to the user's local data folder).
+- The second factor is no longer stored in the preferences (#142); a value saved by an older version is deleted and never used, also when connecting from the command line.
+
 ## [5.2.0] - 2026-12-02
 ### Added
 - macOS USB redirection (#141): `qvd-usbipd` system service inside the app (LaunchDaemon registered with `SMAppService`, approved once by the user in System Settings > General > Login Items, or by MDM), based on usbipdcpp and libusb. It exports only the device the client asks for and hands the client, over XPC, a descriptor already attached to a USB/IP session of that device: no listening port. Both ends check each other's code signature. USB tab, device list and hotplug on macOS 13.3 or later; `--register-usb-service` / `--unregister-usb-service` (the Homebrew cask unregisters before removing the app). Built only with `QVD_ENABLE_USB_MACOS=1` (`installer/macos-portable`).

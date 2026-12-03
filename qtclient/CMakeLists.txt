@@ -81,7 +81,7 @@ endif()
 
 # NOT DEFINED: una revisión 0 explícita (etiqueta x.y.0) se respeta.
 if (NOT DEFINED QVD_VERSION_REVISION OR QVD_VERSION_REVISION STREQUAL "")
-    set (QVD_VERSION_REVISION 0)
+    set (QVD_VERSION_REVISION 1)
 endif()
 
 if (NOT QVD_BUILD)

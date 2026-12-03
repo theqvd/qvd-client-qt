@@ -16,14 +16,14 @@ Pasos
    (Si se recibe ya construida en el lote, este paso no hace falta.)
 2. Firmar, notarizar, grapar y crear el dmg:
      SIGN_ID="Developer ID Application: <Empresa> (<TEAMID>)" NOTARY_PROFILE=qvd-notary \
-       installer/macos-portable/sign-notarize.sh <directorio_de_trabajo>/QVD_Client.app QVD_Client-5.2.0.dmg
+       installer/macos-portable/sign-notarize.sh <directorio_de_trabajo>/QVD_Client.app QVD_Client-5.2.1.dmg
    El script firma de dentro hacia fuera (dylibs, plugins de Qt, modulos de PulseAudio, ayudantes, frameworks,
    el bundle auxiliar "QVD X Server.app" y la app) con hardened runtime y marca de tiempo, comprueba que todos los
    Mach-O llevan hardened runtime, notariza la app, la grapa, crea el dmg, lo firma, lo notariza y lo grapa.
    Si Apple rechaza la notarizacion imprime el registro (notarytool log).
 3. Comprobar (dos comandos):
      spctl --assess --type execute -vv QVD_Client.app
-     xcrun stapler validate QVD_Client-5.2.0.dmg
+     xcrun stapler validate QVD_Client-5.2.1.dmg
 
 Entitlements (los minimos)
 - Ninguno para QVD_Client, el servidor X, quartz-wm ni las dylibs: todo se firma con la MISMA identidad (mismo

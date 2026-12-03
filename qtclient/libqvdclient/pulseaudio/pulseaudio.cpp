@@ -339,7 +339,15 @@ void PulseAudio::processReadyReadError()
         auto line = m_pulse_err_buf.getLine();
 
     //for( auto line : lines) {
-        qInfo() << "PA: " << line;
+        // PulseAudio antepone el nivel a cada linea de su log (E:, W:, I:, D:): se respeta; sin nivel, debug
+        if (line.startsWith("E:"))
+            qCritical() << "PA: " << line;
+        else if (line.startsWith("W:"))
+            qWarning() << "PA: " << line;
+        else if (line.startsWith("I:"))
+            qInfo() << "PA: " << line;
+        else
+            qDebug() << "PA: " << line;
 
         if ( line.contains("Daemon startup complete") ) {
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
@@ -368,9 +376,6 @@ void PulseAudio::processReadyReadError()
             m_pulse_socket.connectToServer(getPulseSocketPath());
         }
     }
-
-
-    qCritical() << "Pulse error: " << data;
 }
 
 void PulseAudio::connectionTimerTick()

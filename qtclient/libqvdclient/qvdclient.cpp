@@ -30,6 +30,18 @@
  * Handles connecting to a QVD server.
  */
 
+// Hay que arrancar el PulseAudio propio del cliente cuando hay audio. En macOS siempre (no hay servidor del
+// sistema al que nxproxy pueda reenviar el audio sin comprimir); en Linux y Windows solo con compresion.
+static bool localAudioWanted(const QVDConnectionParameters *params) {
+    if (!params->audio())
+        return false;
+#ifdef Q_OS_MACOS
+    return true;
+#else
+    return params->audioCompression();
+#endif
+}
+
 static QString speedToString(QVDConnectionParameters::ConnectionSpeed s) {
     switch (s) {
         case QVDConnectionParameters::ConnectionSpeed::Modem:
@@ -462,15 +474,15 @@ void QVDClient::qvd_vmConnected() {
     m_backend->setParameters(m_parameters);
     m_backend->setNxCookie(nx_cookie);
 
-    if (m_parameters && m_parameters->audio() && m_parameters->audioCompression()) {
-        qInfo() << "Setting up compressed audio";
+    if (m_parameters && localAudioWanted(m_parameters)) {
+        qInfo() << (m_parameters->audioCompression() ? "Setting up compressed audio" : "Setting up uncompressed audio");
         quint16 temp_audio_port = 63731;  // TODO: generate dynamically
         m_backend->setAudioPort(temp_audio_port);
     }
 
     emit sessionStarting();
 #if defined(Q_OS_MACOS) || defined(Q_OS_LINUX) || defined(Q_OS_WIN)
-    if (m_parameters && m_parameters->audio() && m_parameters->audioCompression()) {
+    if (m_parameters && localAudioWanted(m_parameters)) {
         startLocalAudioThenBackend();
         return;
     }

@@ -10,6 +10,14 @@
 
 #include <QCoreApplication>
 #include <QStandardPaths>
+#include <QFileInfo>
+#include <string>
+
+#if defined(Q_OS_WIN)
+#include <windows.h>
+#elif defined(Q_OS_MACOS)
+#include <mach-o/dyld.h>
+#endif
 
 PathTools::PathTools()
 {
@@ -33,17 +41,46 @@ PathTools::PathTools()
 // lookup) already prefers QCoreApplication::applicationDirPath() first, so
 // this was the only path in the codebase still hardcoded to a per-machine
 // location. Not yet validated end-to-end on real portable media.
+//
+// QCoreApplication::applicationDirPath() returns "" (and warns) while there is
+// no QCoreApplication instance, and the log is opened in main() before the
+// QApplication is built. In that case the portable "Data" folder was looked
+// up as a relative path in the current directory, never found, and
+// QVD_Client.log ended up in %LOCALAPPDATA% even in portable mode. So the
+// executable directory is resolved here without depending on the instance.
+static QString executableDir()
+{
+    if (QCoreApplication::instance()) {
+        return QCoreApplication::applicationDirPath();
+    }
+#if defined(Q_OS_WIN)
+    std::wstring buf(32768, L'\0');
+    DWORD len = GetModuleFileNameW(nullptr, &buf[0], static_cast<DWORD>(buf.size()));
+    if (len > 0 && len < buf.size()) {
+        return QFileInfo(QString::fromWCharArray(buf.c_str(), static_cast<int>(len))).absolutePath();
+    }
+#elif defined(Q_OS_MACOS)
+    char exe[4096];
+    uint32_t size = sizeof(exe);
+    if (_NSGetExecutablePath(exe, &size) == 0) {
+        return QFileInfo(QFile::decodeName(exe)).canonicalPath();
+    }
+#elif defined(Q_OS_LINUX)
+    const QString exe = QFile::symLinkTarget(QStringLiteral("/proc/self/exe"));
+    if (!exe.isEmpty()) {
+        return QFileInfo(exe).absolutePath();
+    }
+#endif
+    return QString();
+}
+
 static QString appDataRoot()
 {
-    // setupLogging() llama aqui antes de crear la QApplication; en ese momento
-    // applicationDirPath() avisa y devuelve "" (y en macOS ademas fija las rutas
-    // de plugins de Qt sin mirar qt.conf, #138). Sin instancia no hay "Data" portable.
-    if (QCoreApplication::instance()) {
-        QDir appDir(QCoreApplication::applicationDirPath());
-        QString portableDataDir = appDir.filePath("Data");
-        if (QFileInfo(portableDataDir).isDir()) {
-            return portableDataDir;
-        }
+    const QString exeDir = executableDir();
+    QDir appDir(exeDir);
+    QString portableDataDir = appDir.filePath("Data");
+    if (!exeDir.isEmpty() && QFileInfo(portableDataDir).isDir()) {
+        return portableDataDir;
     }
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
 }
@@ -162,6 +199,10 @@ QString PathTools::getPulseaudioBaseConfig()
     qCritical() << "Failed to find default.pa";
     return "";
 #else
+#ifdef Q_OS_MACOS
+    // macOS: el cliente genera su propio .pa (ConnectAudio::run) y arranca pulseaudio con -n: no hay default.pa
+    return "";
+#endif
     QDir app_dir(QCoreApplication::applicationDirPath());
     qDebug() << "Trying to find default.pa under " << app_dir;
 

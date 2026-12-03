@@ -3,6 +3,7 @@
 #include "commandlineparser.h"
 
 #include <QFile>
+#include <QSet>
 #include <QMetaEnum>
 #include <QSettings>
 
@@ -127,7 +128,33 @@ CommandLineParser::Result CommandLineParser::parse(
     // ...existing code...
     const auto &metaMap = QVDConnectionParameters::parameterMeta();
     // Parse arguments
-    if (!m_qparser.parse(QCoreApplication::arguments())) {
+    // Las opciones booleanas son banderas para QCommandLineParser, pero la ayuda documenta "--opcion [true|false]":
+    // "--opcion true" equivale a la bandera sola y "--opcion false" a no ponerla (y fija el valor a false).
+    QStringList args = QCoreApplication::arguments();
+    QSet<QString> bool_false;
+    for (int i = 1; i < args.size(); ++i) {
+        if (args[i] == "--") break;
+        if (!args[i].startsWith('-')) continue;
+        const QString name = args[i].mid(args[i].startsWith("--") ? 2 : 1);
+        for (const auto &meta : metaMap) {
+            if (meta.type != QVariant::Bool || meta.cliName != name) continue;
+            if (i + 1 < args.size()) {
+                const QString next = args[i + 1].toLower();
+                if (next == "true" || next == "false") {
+                    if (next == "false") {
+                        bool_false.insert(name);
+                        args.removeAt(i);  // la bandera y su "false"
+                        args.removeAt(i);
+                        --i;
+                    } else {
+                        args.removeAt(i + 1);  // se queda la bandera
+                    }
+                }
+            }
+            break;
+        }
+    }
+    if (!m_qparser.parse(args)) {
         setError(m_qparser.errorText());
         return Result::CommandLineError;
     }
@@ -159,6 +186,10 @@ CommandLineParser::Result CommandLineParser::parse(
             const QString &key = meta.key;
             const QString &cliName = meta.cliName;
             if (cliName.isEmpty()) continue;
+            if (bool_false.contains(cliName)) {
+                params->fromVariantMap({{key, false}});
+                continue;
+            }
             if (!m_qparser.isSet(cliName)) continue;
             QVariant value;
             bool meaningful = false;

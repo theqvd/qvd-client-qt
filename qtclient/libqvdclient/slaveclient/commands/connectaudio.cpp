@@ -146,6 +146,10 @@ void ConnectAudio::stop()
     qInfo() << "Stopping";
     m_system_pulse.stop();
     m_pulse.stop();
+    // El .pa generado es de esta sesion: pulseStopped() no se emite nunca, se borra aqui
+    for (const auto &filename : m_temp_files)
+        QFile::remove(filename);
+    m_temp_files.clear();
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
     // Leave the system's PulseAudio as we found it: unload the TCP module we loaded in it.
     if (m_system_tcp_module >= 0) {

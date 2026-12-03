@@ -16,7 +16,7 @@ WORK=${1:-$PWD/build-macos}; mkdir -p "$WORK"; WORK=$(cd "$WORK" && pwd)
 QT=${QT_PREFIX:-/opt/homebrew/opt/qt@5}; export PATH="$QT/bin:$PATH"
 SIGN_ID=${SIGN_ID:--}
 : "${NXPROXY_BIN:?ruta al nxproxy compilado (build-nxproxy.sh)}"
-export QVD_VERSION_MAJOR=5 QVD_VERSION_MINOR=2 QVD_VERSION_REVISION=${QVD_VERSION_REVISION:-0}
+export QVD_VERSION_MAJOR=5 QVD_VERSION_MINOR=2 QVD_VERSION_REVISION=${QVD_VERSION_REVISION:-1}
 client_args=(-DQVD_USBIPD_DEV_SERVICE_ID=)
 export QVD_USB_DEV_SIGNING=${QVD_USB_DEV_SIGNING:-0}   # build-usbipd.sh lo lee
 if [ "$QVD_USB_DEV_SIGNING" = 1 ]; then

@@ -9,6 +9,11 @@ License:    GPL-3
 Source0:    qvd-client-qt_%{qvd_version}.orig.tar.xz
 # openssh-server is no longer required: shared folders use the vendored
 # sftp-server installed in /usr/lib/qvd/bin (see vendor/openssh/README.md).
+# qvd-pulseaudio (PulseAudio with Opus, installed in /usr/lib/qvd/bin) is what
+# makes --audio --audio-compression work. The client runs without it (no
+# sound), and it is published next to this rpm, not in the distribution
+# repositories, so it is a weak dependency.
+Recommends: qvd-pulseaudio
 Requires:   nxproxy >= 3.5.99.26, xhost >= 1.0.6, freerdp >= 2.4.0, openssh-clients >= 8.4p1
 BuildRequires: zlib-devel
 %if 0%{?rhel}
@@ -148,6 +153,13 @@ fi
 rm -rf %{buildroot}
 
 %files
+# Own the private directories so that erasing the package leaves no empty
+# /usr/lib/qvd or /usr/share/QVD_Client behind.
+%dir /usr/lib/qvd
+%dir /usr/lib/qvd/bin
+%dir /usr/lib/qvd/etc
+%dir /usr/share/QVD_Client
+%dir /usr/share/QVD_Client/i18n
 /usr/bin/QVD_Client
 /usr/bin/qvdusbiphelper
 %{_libdir}/libqvdclient.so*

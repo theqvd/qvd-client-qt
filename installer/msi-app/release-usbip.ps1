@@ -4,7 +4,7 @@ qvdusbhelper.exe), qvd-client-usbip-<Version>.msi (app, per-user) y
 qvd-usbhelper-<Version>.msi (servicio QvdUsbHelper, per-machine), sin firmar,
 desde un checkout git limpio. Hermano de release-nousbip.ps1.
 
-    .\installer\msi-app\release-usbip.ps1 -Version 5.1.3 -OutDir C:\out\5.1.3-usbip
+    .\installer\msi-app\release-usbip.ps1 -Version 5.2.1 -OutDir C:\out\5.2.1-usbip
 
 La redirección USB necesita además usbipd-win en el equipo (con privilegios);
 no va en ningún paquete.

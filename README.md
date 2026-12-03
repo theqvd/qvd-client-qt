@@ -11,6 +11,41 @@ Qt version of the QVD client
 * [Release Strategy](doc/RELEASE_STRATEGY.md)
 * [Changelog](CHANGELOG.md)
 
+## Installing the Linux packages
+
+Packages are published with each release for Ubuntu 22.04, 24.04 and 26.04
+(amd64) and Rocky Linux 9 and 10 (x86_64). They are not signed yet.
+
+Ubuntu: the client needs `libqvdclient`, published next to it. Install both
+files in one command so that apt resolves everything else from the Ubuntu
+repositories:
+
+```
+sudo apt install ./libqvdclient_5.2.1_ubuntu24.04_amd64.deb ./qvd-client-qt_5.2.1_ubuntu24.04_amd64.deb ./qvd-pulseaudio_12.1-1+noble1_amd64.deb
+```
+
+Rocky Linux: the Qt 5 libraries (Qt5Charts on Rocky 9, all of Qt 5 on Rocky 10)
+and `nxproxy` are not in the base repositories; they come from EPEL and CRB.
+On a clean installation:
+
+```
+sudo dnf install epel-release
+sudo dnf config-manager --set-enabled crb
+sudo dnf install ./qvd-client-qt-5.2.1.el9.x86_64.rpm ./qvd-pulseaudio-12.1-10.el9.x86_64.rpm ./qvd-pulseaudio-libs-12.1-10.el9.x86_64.rpm
+```
+
+Audio: compressed audio (`--audio --audio-compression`) and the microphone need
+the QVD build of PulseAudio (`qvd-pulseaudio`, installed in `/usr/lib/qvd`),
+published next to the client for each distribution (`jammy1`, `noble1` and
+`resolute1` for Ubuntu 22.04, 24.04 and 26.04; `el9` and `el10` for Rocky).
+The distribution PulseAudio has no Opus support, so without `qvd-pulseaudio`
+the session works but the sound does not reach the client. The client packages
+list it as a recommended package (`Recommends`), which is only installed
+automatically when it is in a repository; with the files downloaded from the
+release, pass it on the same command line as above. On Rocky 10 the
+distribution has PipeWire (`pipewire-pulseaudio`) and no PulseAudio: the client
+still uses `qvd-pulseaudio` for its own audio instance.
+
 ## Compilation
 
 ### Dependencies (Debian/Ubuntu)

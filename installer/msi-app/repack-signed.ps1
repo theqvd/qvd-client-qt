@@ -4,7 +4,7 @@ binarios firmados: copia el árbol -SignedDir encima de stage\ (y
 qvdusbhelper.exe en helper\, si viene) y vuelve a generar el portable, los
 MSI y SHA256SUMS. Solo sustituye ficheros que ya existen en el staging.
 
-    .\installer\msi-app\repack-signed.ps1 -OutDir C:\out\5.1.3 -Variant nousbip -Version 5.1.3 -SignedDir C:\firmados
+    .\installer\msi-app\repack-signed.ps1 -OutDir C:\out\5.2.1 -Variant nousbip -Version 5.2.1 -SignedDir C:\firmados
 
 -SignedDir tiene la misma estructura que el paquete (bin\nxproxy.exe dentro
 de bin\). Quién comprueba que cada firmado es el original con firma es quien

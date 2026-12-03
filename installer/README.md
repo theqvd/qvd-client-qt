@@ -48,5 +48,5 @@ Accepted arguments:
 
 `build.ps1` takes the version from `git describe`; tags such as `v4.3.0` or `QVD-4.3.0` are accepted.
 When building without `build.ps1` set `QVD_VERSION_MAJOR`, `QVD_VERSION_MINOR`, `QVD_VERSION_REVISION` and `QVD_VERSION_FULL`
-(otherwise CMake defaults to 5.2.0). The `-Version` passed to `msi/make-msi.ps1`, `msi-app/make-msi.ps1` and
-`msi-app/make-msi-usbip.ps1` must match the client version (e.g. `-Version 5.2.0`).
+(otherwise CMake defaults to 5.2.1). The `-Version` passed to `msi/make-msi.ps1`, `msi-app/make-msi.ps1` and
+`msi-app/make-msi-usbip.ps1` must match the client version (e.g. `-Version 5.2.1`).

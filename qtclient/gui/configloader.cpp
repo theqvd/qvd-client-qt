@@ -30,6 +30,12 @@ QVDConnectionParameters *ConfigLoader::loadConnectionParameters() {
     const QStringList paramKeys = QVDConnectionParameters::allParameterKeys();
     for (const QString &key : paramKeys) {
         if (!settings.contains(key)) continue;
+        if (key == QVDConnectionParameters::KEY_SECOND_FACTOR) {
+            // One-time codes are never read from the preferences; codes saved
+            // by older versions are deleted here too, not only in the GUI (#142)
+            settings.remove(key);
+            continue;
+        }
         QVariant value = settings.value(key);
 
         // Handle special types

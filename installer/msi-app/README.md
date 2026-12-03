@@ -70,7 +70,7 @@ WixToolset.Util.wixext, OpenSSL 1.1.1w en `C:\openssl-1.1.1w`,
 `C:\Program Files (x86)\QVD Client` con `pulseaudio`, `vcxsrv` y
 `win-sftp-server.exe`, y el bundle de nxproxy en `external\nx`):
 
-    .\installer\msi-app\release-nousbip.ps1 -Version 5.1.3 -OutDir C:\out\5.1.3
+    .\installer\msi-app\release-nousbip.ps1 -Version 5.2.1 -OutDir C:\out\5.2.1
 
 Genera en `-OutDir`: `stage\` (lo que se firma), 
 `qvd-client-portable-nousbip-<Version>.zip`,
@@ -92,7 +92,7 @@ sin reglas. Se borran al desinstalar.
 
 ## Build de release con USB (portable + MSI de la app + MSI del servicio)
 
-    .\installer\msi-app\release-usbip.ps1 -Version 5.1.3 -OutDir C:\out\5.1.3-usbip
+    .\installer\msi-app\release-usbip.ps1 -Version 5.2.1 -OutDir C:\out\5.2.1-usbip
 
 Mismos requisitos que la variante sin USB. Genera `stage\` (app),
 `helper\qvdusbhelper.exe`, `qvd-client-portable-<Version>.zip` (con

@@ -754,7 +754,8 @@ void MainWindow::saveSettings() {
                 PasswordStore::forget();
             }
         } else if (key == QVDConnectionParameters::KEY_SECOND_FACTOR) {
-            settings.setValue(key, ui->lineEdit_second_factor->text());
+            // The one-time code is never written to the preferences (#142)
+            settings.remove(key);
         } else if (key == QVDConnectionParameters::KEY_CONNECTION_SPEED) {
             settings.setValue(key, ui->connectionTypeComboBox->currentData());
         } else if (key == QVDConnectionParameters::KEY_FULLSCREEN) {
@@ -849,7 +850,8 @@ void MainWindow::loadSettings() {
                     settings.setValue(key, PasswordStore::protect(pw));  // migración: Base64 -> DPAPI / llavero
             }
         } else if (key == QVDConnectionParameters::KEY_SECOND_FACTOR) {
-            ui->lineEdit_second_factor->setText(settings.value(key).toString());
+            // Codes saved by older versions are deleted, the field starts empty (#142)
+            settings.remove(key);
         } else if (key == QVDConnectionParameters::KEY_CONNECTION_SPEED) {
             QVariant speedVal = settings.value(key, QVDConnectionParameters::WAN);
             for (int i = 0; i < ui->connectionTypeComboBox->count(); i++) {

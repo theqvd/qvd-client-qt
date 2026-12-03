@@ -22,6 +22,11 @@ Description: QVD Client library
 Package: qvd-client-qt
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}, libqt5core5a, libqvdclient
+# qvd-pulseaudio (PulseAudio with Opus, installed in /usr/lib/qvd/bin) is what
+# makes --audio --audio-compression work; the client runs without it, but the
+# sound does not reach the client. Published next to the client, not in the
+# Ubuntu archive, hence Recommends and not Depends.
+Recommends: qvd-pulseaudio
 Description: Client for the QVD Virtual Desktop system
  This provides a client for Qindel's Virtual Desktop system, which can be
  found on https://theqvd.com.

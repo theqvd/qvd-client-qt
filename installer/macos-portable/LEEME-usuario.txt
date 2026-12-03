@@ -1,4 +1,4 @@
-QVD Client 5.2.0 para macOS
+QVD Client 5.2.1 para macOS
 ===========================
 
 Requisitos
