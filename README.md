@@ -1,3 +1,5 @@
+English · [Español](README.es.md)
+
 [[_TOC_]]
 
 # qvd-client-qt
@@ -7,7 +9,7 @@ Qt version of the QVD client
 ## Other documentation
 
 * [USBIP-QVD-Flow.md](doc/USBIP-QVD-Flow.md). This is basically how the perl client used to work and works as reference for the QT one
-* [Help](doc/help.md). Please invoke `QVD_Client --help`
+* [Help](doc/qvd_client_help.md). Please invoke `QVD_Client --help`
 * [Release Strategy](doc/RELEASE_STRATEGY.md)
 * [Changelog](CHANGELOG.md)
 
